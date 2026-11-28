@@ -72,6 +72,14 @@ html, body {
 .btn.active {
   outline: 2px solid #ffcf4d;
   outline-offset: 1px;
+  /* Bot-loop #596: the outline alone read as a mere focus ring in
+     three consecutive live sessions (Quality Low clicks in #594,
+     #595 and #596 all reported "the selection never moved off
+     Medium") — a player must SEE which option is picked, like the
+     checked mode rows' tan fill. Fill + bold make the active pick
+     unmistakable at a glance; presentation only. */
+  background: rgba(217, 164, 65, 0.35);
+  font-weight: 700;
 }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
