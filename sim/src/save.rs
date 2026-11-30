@@ -31,13 +31,13 @@ use crate::econ::{NodeKind, ResourceKind, ResourceNode, Stockpile};
 use crate::entity::{
     BellSnapshot, Dropoff, Entity, EntityKind, GarrisonRef, MoveOrder, QueuedOrder, Stance, Task,
 };
-use crate::grid::{Grid, GRID_DIM};
+use crate::grid::Grid;
 use crate::market::Market;
 use crate::rng::Pcg32;
 use crate::tech::{Age, ProdEntry, TechId};
 use crate::formation::FormationKind;
 use crate::{
-    Command, MapKind, MatchMode, PlayerState, Sim, TcState, TeamSettings, VictorySettings,
+    Command, MapKind, MapSize, MatchMode, PlayerState, Sim, TcState, TeamSettings, VictorySettings,
 };
 
 /// File magic: "SKSV" (Skirmish Save).
@@ -236,6 +236,20 @@ const MAGIC: &[u8; 4] = b"SKSV";
 /// hashed state (marker 0xCB) exactly while nonzero, so a save
 /// taken mid-regeneration could never pass the load-time hash
 /// check without it.
+/// MAP-02 note, recorded on version 23 — NO new version:
+/// the match's map size joins the sim (Tiny, the only size
+/// before this slice; Small now). The size needs no new save
+/// field: the grid's dimensions were always stored (two u32s),
+/// so a Small save carries 144/144 and the loader derives the
+/// size from them; the loader accepts exactly the sizes this
+/// build carries and refuses anything else, including a
+/// non-square grid. A size joins the hash only while
+/// non-default (marker 0xCC in `Sim::hash_parts`), so a Tiny
+/// save's trailer verifies exactly as before, and a Small
+/// save's trailer verifies against the restored Small sim. Old
+/// (v23, Tiny) saves load identically — their stored
+/// dimensions are 120/120. Unlike the map kind (Arabia by
+/// construction, MAP03-C0), the size round-trips through saves.
 const SAVE_VERSION: u32 = 23;
 
 /// Little-endian byte writer over a growable buffer.
@@ -1752,20 +1766,27 @@ impl Sim {
         } else {
             (crate::KOTH_COUNTDOWN_TICKS, None)
         };
-        // World: the grid is the fixed rulebook size; the stored
-        // dimensions must agree before any layer is read.
-        if r.u32()? != GRID_DIM || r.u32()? != GRID_DIM {
+        // World: the grid's dimensions were always stored; the
+        // loader accepts exactly the sizes this build carries
+        // (MAP-02: Tiny 120, Small 144) and refuses anything
+        // else, including a non-square grid. The size is the
+        // match's `MapSize`, derived here from the stored
+        // dimensions, so it round-trips with no new field.
+        let w = r.u32()?;
+        let h = r.u32()?;
+        let Some(map_size) = (w == h).then(|| MapSize::from_tiles(w)).flatten() else {
             return None;
-        }
-        let cells = (GRID_DIM * GRID_DIM) as usize;
+        };
+        let dim = map_size.tiles();
+        let cells = (dim * dim) as usize;
         let terrain = r.take(cells)?.to_vec();
         let heights = r.take(cells)?.to_vec();
         let node_block = r.take(cells)?.to_vec();
         let dynamic = r.take(cells)?.to_vec();
-        let mut grid = Grid::new();
-        for y in 0..GRID_DIM {
-            for x in 0..GRID_DIM {
-                let i = (y * GRID_DIM + x) as usize;
+        let mut grid = Grid::new_sized(dim);
+        for y in 0..dim {
+            for x in 0..dim {
+                let i = (y * dim + x) as usize;
                 grid.set_terrain(x, y, terrain[i]);
                 grid.set_height(x, y, heights[i]);
                 grid.set_node_block(x, y, node_block[i] != 0);
@@ -2185,6 +2206,7 @@ impl Sim {
             victory,
             teams,
             map_kind: MapKind::Arabia,
+            map_size,
             stance,
             relic_holder,
             relic_hold_ticks,

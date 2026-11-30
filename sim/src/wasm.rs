@@ -51,7 +51,7 @@ use crate::entity::EntityKind;
 use crate::grid;
 use crate::tech::TechId;
 use crate::formation::FormationKind;
-use crate::{Command, MapKind, MatchMode, QueuedOrder, Sim, Stance, TeamSettings, VictorySettings};
+use crate::{Command, MapKind, MapSize, MatchMode, QueuedOrder, Sim, Stance, TeamSettings, VictorySettings};
 
 /// Unpack the victory flags word shared by the `new_match_victory`
 /// family (see that export's comment for the bit meanings).
@@ -247,6 +247,52 @@ impl WasmSim {
     /// 0 = Arabia (the only kind today).
     pub fn map_kind_tag(&self) -> u32 {
         self.inner.map_kind().tag() as u32
+    }
+
+    /// Create a match under explicit victory settings, team
+    /// settings, a map kind AND a map size (MAP-02):
+    /// `new_match_victory_teams_kind` plus the size tag — 0 =
+    /// Tiny, 1 = Small. An unknown tag falls back to Tiny (the
+    /// `new_match` mode-tag discipline: a size this build does
+    /// not carry cannot be generated). This is a NEW export
+    /// rather than a widened `new_match_victory_teams_kind`,
+    /// for the T1 reason: the old export keeps its exact
+    /// meaning, and the client falls back to it when this one
+    /// is absent (a stale wasm), losing the size pick exactly
+    /// the way a stale wasm loses the kind pick, with netplay's
+    /// construction-hash check refusing a mixed pair once a
+    /// non-default size exists. Tag 0 builds a sim identical
+    /// to `new_match_victory_teams_kind`'s: the size joins the
+    /// hash only while non-default, so default streams — the
+    /// golden included — do not move. No client calls this yet:
+    /// the lobby still offers Tiny alone, and the size selector
+    /// ships with the lobby picker (a later slice).
+    #[wasm_bindgen]
+    pub fn new_match_victory_teams_kind_size(
+        seed: u32,
+        mode_tag: u32,
+        time_limit_ticks: u32,
+        score_target: i32,
+        flags: u32,
+        teams: u32,
+        kind_tag: u32,
+        size_tag: u32,
+    ) -> WasmSim {
+        let mode = MatchMode::from_tag(mode_tag as u8).unwrap_or(MatchMode::Sandbox);
+        let victory = victory_from_flags(time_limit_ticks, score_target, flags);
+        let kind = MapKind::from_tag(kind_tag as u8).unwrap_or(MapKind::Arabia);
+        let size = MapSize::from_tag(size_tag as u8).unwrap_or(MapSize::Tiny);
+        WasmSim {
+            inner: Sim::with_settings_teams_kind_size(
+                seed as u64, mode, victory, teams_from_packed(teams), kind, size,
+            ),
+        }
+    }
+
+    /// The map size tag this match runs under (MAP-02):
+    /// 0 = Tiny (120×120), 1 = Small (144×144).
+    pub fn map_size_tag(&self) -> u32 {
+        self.inner.map_size().tag() as u32
     }
 
     /// VIC-03's countdown holder for the client's readout: the
@@ -2503,8 +2549,12 @@ impl WasmSim {
     }
 
     /// World half-extent in world units: the world spans [-half, half).
+    /// MAP-02: derived from the grid's own size (240 on Tiny, 288 on
+    /// Small) — the client reads this from the ABI together with
+    /// `grid_width`/`grid_height`, so a larger map renders
+    /// end-to-end with no client change.
     pub fn world_half(&self) -> f64 {
-        grid::WORLD_HALF.to_num::<f64>()
+        self.inner.grid().world_half().to_num::<f64>()
     }
 
     /// Obstacle cells as row-major bytes (0 = open, 1 = blocked:

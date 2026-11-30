@@ -54,7 +54,7 @@ use fixed::types::I16F16;
 
 use crate::econ::ResourceKind;
 use crate::entity::EntityKind;
-use crate::grid::{CELL_SIZE, WORLD_HALF};
+use crate::grid::CELL_SIZE;
 use crate::tech::{Age, ProdEntry};
 
 /// House construction cost: 25 wood (study §5).
@@ -2653,18 +2653,28 @@ pub fn rect_ring_cells(cell_x: u32, cell_y: u32, w: u32, h: u32) -> Vec<(u32, u3
 /// cells` along each axis from the grid origin — for a 2×2
 /// footprint, the corner shared by its four cells; for a gate's
 /// 4×1 span, the anchor cell's center shifted 1.5 cells (6
-/// units) along the span's axis.
-pub fn footprint_center(cell_x: u32, cell_y: u32, w: u32, h: u32) -> (I16F16, I16F16) {
+/// units) along the span's axis. `world_half` is the caller's
+/// grid half (`Grid::world_half`, MAP-02: 240 on Tiny, 288 on
+/// Small) — the conversion is size-relative, never the fixed
+/// Tiny value.
+pub fn footprint_center(
+    world_half: I16F16,
+    cell_x: u32,
+    cell_y: u32,
+    w: u32,
+    h: u32,
+) -> (I16F16, I16F16) {
     let half_x = I16F16::from_num(w as i32) * CELL_SIZE / I16F16::from_num(2);
     let half_y = I16F16::from_num(h as i32) * CELL_SIZE / I16F16::from_num(2);
-    let x = I16F16::from_num(cell_x as i32) * CELL_SIZE + half_x - WORLD_HALF;
-    let y = I16F16::from_num(cell_y as i32) * CELL_SIZE + half_y - WORLD_HALF;
+    let x = I16F16::from_num(cell_x as i32) * CELL_SIZE + half_x - world_half;
+    let y = I16F16::from_num(cell_y as i32) * CELL_SIZE + half_y - world_half;
     (x, y)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::grid::WORLD_HALF;
 
     #[test]
     fn numbers_match_the_study() {
@@ -3042,7 +3052,7 @@ mod tests {
                 "square {size} ring"
             );
             assert_eq!(
-                footprint_center(10, 10, size, size),
+                footprint_center(WORLD_HALF, 10, 10, size, size),
                 (
                     I16F16::from_num(10 * 4 + size as i32 * 2 - 240),
                     I16F16::from_num(10 * 4 + size as i32 * 2 - 240)
@@ -3097,7 +3107,7 @@ mod tests {
             (I16F16::from_num(8), I16F16::from_num(2))
         );
         assert_eq!(
-            footprint_center(10, 10, 4, 1),
+            footprint_center(WORLD_HALF, 10, 10, 4, 1),
             (
                 I16F16::from_num(10 * 4 + 8 - 240),
                 I16F16::from_num(10 * 4 + 2 - 240)
@@ -3365,13 +3375,13 @@ mod tests {
         // M7 geometry (120×120 cells, world [-240, 240)): cell (0,0)
         // spans [-240,-236); the 2x2 footprint there spans
         // [-240,-232) on both axes, so its center is (-236, -236).
-        let (x, y) = footprint_center(0, 0, 2, 2);
+        let (x, y) = footprint_center(WORLD_HALF, 0, 0, 2, 2);
         assert_eq!((x, y), (I16F16::from_num(-236), I16F16::from_num(-236)));
         // World center: footprint (59,59) spans [-4, 4) → center 0.
-        let (x, y) = footprint_center(59, 59, 2, 2);
+        let (x, y) = footprint_center(WORLD_HALF, 59, 59, 2, 2);
         assert_eq!((x, y), (I16F16::from_num(0), I16F16::from_num(0)));
         // A 3×3 footprint at (20,20) spans [-160,-148) → center -154.
-        let (x, y) = footprint_center(20, 20, 3, 3);
+        let (x, y) = footprint_center(WORLD_HALF, 20, 20, 3, 3);
         assert_eq!((x, y), (I16F16::from_num(-154), I16F16::from_num(-154)));
     }
 }

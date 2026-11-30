@@ -7,8 +7,9 @@
 //! maps. Generation is integer-only (the in-sim PCG32), never floats
 //! — float math is not bit-identical across platforms.
 //!
-//! The map is the rulebook's 2-player size — Tiny, 120×120 tiles
-//! (MAP-02) — at the sim's scale of one grid cell = one tile. Two
+//! The map is the rulebook's 2-player size by default — Tiny, 120×120 tiles
+//! (MAP-02; Small is 144×144, selected by `MapSize`) — at the sim's scale
+//! of one grid cell = one tile. Two
 //! starts sit opposite each other (180° rotational symmetry, the
 //! Arabia convention): start B's package is start A's package
 //! mirrored through the map center, so both starts are *exactly*
@@ -62,6 +63,7 @@
 
 use crate::econ::NodeKind;
 use crate::entity::EntityKind;
+use crate::MapSize;
 use crate::grid::{Grid, GRID_DIM, MAX_HEIGHT, TERRAIN_LAND, TERRAIN_SHALLOWS, TERRAIN_WATER};
 use crate::rng::Pcg32;
 
@@ -150,8 +152,11 @@ pub struct GeneratedMap {
     pub relics: Vec<(u32, u32)>,
 }
 
-fn idx(x: u32, y: u32) -> usize {
-    (y * GRID_DIM + x) as usize
+/// Cell index into a `dim`-wide row-major field (MAP-02: the
+/// generator is parameterized on the map's dimension, not the
+/// Tiny constant).
+fn idx(dim: u32, x: u32, y: u32) -> usize {
+    (y * dim + x) as usize
 }
 
 /// Rim every pond in a terrain field with shallows (complete W1):
@@ -164,11 +169,11 @@ fn idx(x: u32, y: u32) -> usize {
 /// function of the pre-pass field: the conversion test reads
 /// LAND only, and a converted cell is no longer deep water, so
 /// in-place application cannot cascade inward.
-fn rim_ponds(terrain: &mut [u8]) {
+fn rim_ponds(dim: u32, terrain: &mut [u8]) {
     let mut rim: Vec<usize> = Vec::new();
-    for y in 0..GRID_DIM {
-        for x in 0..GRID_DIM {
-            let i = idx(x, y);
+    for y in 0..dim {
+        for x in 0..dim {
+            let i = idx(dim, x, y);
             if terrain[i] != TERRAIN_WATER {
                 continue;
             }
@@ -178,9 +183,9 @@ fn rim_ponds(terrain: &mut [u8]) {
                     let (nx, ny) = (x as i32 + dx, y as i32 + dy);
                     nx >= 0
                         && ny >= 0
-                        && nx < GRID_DIM as i32
-                        && ny < GRID_DIM as i32
-                        && terrain[idx(nx as u32, ny as u32)] == TERRAIN_LAND
+                        && nx < dim as i32
+                        && ny < dim as i32
+                        && terrain[idx(dim, nx as u32, ny as u32)] == TERRAIN_LAND
                 });
             if beside_land {
                 rim.push(i);
@@ -215,8 +220,8 @@ pub const MAX_DEEP_FISH_PER_POND: usize = 4;
 /// one cell), deep spots on deep cells with no land
 /// orthogonally adjacent (open water), each kind thinned to
 /// its cap by an even stride over the pond's row-major order.
-fn fish_placement(terrain: &[u8]) -> Vec<(NodeKind, u32, u32)> {
-    let d = GRID_DIM as usize;
+fn fish_placement(dim: u32, terrain: &[u8]) -> Vec<(NodeKind, u32, u32)> {
+    let d = dim as usize;
     let at = |x: usize, y: usize| terrain[y * d + x];
     let is_water = |t: u8| t == TERRAIN_WATER || t == TERRAIN_SHALLOWS;
     // 4-connected water components, discovered in scan order.
@@ -262,7 +267,7 @@ fn fish_placement(terrain: &[u8]) -> Vec<(NodeKind, u32, u32)> {
         // The component's mirror twin (ponds are placed mirrored;
         // a self-mirrored component is its own twin).
         let twin_sorted: Vec<(u32, u32)> = {
-            let mut t: Vec<(u32, u32)> = comps[ci].iter().map(|&(x, y)| rot(x, y)).collect();
+            let mut t: Vec<(u32, u32)> = comps[ci].iter().map(|&(x, y)| rot(dim, x, y)).collect();
             t.sort_unstable();
             t
         };
@@ -318,7 +323,7 @@ fn fish_placement(terrain: &[u8]) -> Vec<(NodeKind, u32, u32)> {
         let picked = select(&comps[ci]);
         for &(kind, x, y) in &picked {
             out.push((kind, x, y));
-            let (mx, my) = rot(x, y);
+            let (mx, my) = rot(dim, x, y);
             if (mx, my) != (x, y) {
                 out.push((kind, mx, my));
             }
@@ -329,9 +334,10 @@ fn fish_placement(terrain: &[u8]) -> Vec<(NodeKind, u32, u32)> {
     out
 }
 
-/// The 180° rotational mirror of a cell through the map center.
-fn rot(x: u32, y: u32) -> (u32, u32) {
-    (GRID_DIM - 1 - x, GRID_DIM - 1 - y)
+/// The 180° rotational mirror of a cell through the map center
+/// of a `dim`-wide map (MAP-02).
+fn rot(dim: u32, x: u32, y: u32) -> (u32, u32) {
+    (dim - 1 - x, dim - 1 - y)
 }
 
 fn chebyshev(ax: u32, ay: u32, bx: u32, by: u32) -> u32 {
@@ -351,59 +357,92 @@ pub fn generate(seed: u64) -> GeneratedMap {
 /// must leave this Arabia arm — and therefore the golden hash —
 /// bit-identical.
 pub fn generate_for(kind: MapKind, seed: u64) -> GeneratedMap {
+    generate_for_sized(kind, MapSize::Tiny, seed)
+}
+
+/// Generate the map of `kind` at `size` for a match seed
+/// (MAP-02): the size-taking sibling of `generate_for`. Tiny
+/// is exactly `generate_for` — the same generator on the same
+/// 120 frame — so every pre-MAP-02 caller, the golden scenario
+/// included, is untouched.
+pub fn generate_for_sized(kind: MapKind, size: MapSize, seed: u64) -> GeneratedMap {
     match kind {
-        MapKind::Arabia => generate_arabia(seed),
+        MapKind::Arabia => generate_arabia_sized(seed, size.tiles()),
     }
+}
+
+/// MAP-02: how many mid-map neutral forests a size carries — the
+/// RMS `set-scale-by-size` rule (sk-01 §a A.3.2): neutral object
+/// counts scale with map area against the Tiny base, rounded to
+/// the nearest whole forest, at least one. Tiny and Small both
+/// carry exactly one (144²/120² = 1.44 → 1); the count first
+/// grows past Tiny on the larger sizes, where the mechanism is
+/// already in place. The per-start package does NOT scale — DE
+/// deals the same start package on every size — and the relic
+/// count stays five on every 2-player size (MAP-13).
+fn neutral_forest_count(dim: u32) -> u32 {
+    ((dim * dim + (GRID_DIM * GRID_DIM) / 2) / (GRID_DIM * GRID_DIM)).max(1)
 }
 
 /// The Arabia generator: the first validated candidate from the
 /// deterministic sub-seed stream, or the fallback template.
-fn generate_arabia(seed: u64) -> GeneratedMap {
+/// Parameterized on the map's dimension (MAP-02): `dim` is the
+/// size's tile count per side (120 Tiny, 144 Small).
+fn generate_arabia_sized(seed: u64, dim: u32) -> GeneratedMap {
     for attempt in 0..MAX_ATTEMPTS {
         let sub_seed = seed
             .wrapping_mul(0x9E37_79B9_7F4A_7C15)
             ^ (attempt as u64).wrapping_mul(0x2545_F491_4F6C_DD1D)
             ^ 0x4D37_2050_4745_4E21; // "M7 GEN!" — stream separator
-        if let Some(map) = build(sub_seed) {
+        if let Some(map) = build(sub_seed, dim) {
             if validate(&map) {
                 return map;
             }
         }
     }
-    fallback()
+    fallback_sized(dim)
 }
 
 /// One candidate map from one sub-seed. `None` when any required
 /// package element could not be placed (the caller retries with the
 /// next sub-seed).
-fn build(sub_seed: u64) -> Option<GeneratedMap> {
+fn build(sub_seed: u64, dim: u32) -> Option<GeneratedMap> {
     let mut g = Gen {
+        dim,
         rng: Pcg32::new(sub_seed),
-        terrain: vec![TERRAIN_LAND; (GRID_DIM * GRID_DIM) as usize],
-        height: vec![0; (GRID_DIM * GRID_DIM) as usize],
-        occ: vec![0; (GRID_DIM * GRID_DIM) as usize],
+        terrain: vec![TERRAIN_LAND; (dim * dim) as usize],
+        height: vec![0; (dim * dim) as usize],
+        occ: vec![0; (dim * dim) as usize],
         nodes_a: Vec::new(),
         animals_a: Vec::new(),
         neutral: Vec::new(),
     };
 
     // Start A: west half of the map; start B is its mirror.
+    // MAP-02: the placement bands scale linearly with the map
+    // size — the same relative placement (the RMS convention of
+    // placing starts relative to map size; sk-01 §c step 3:
+    // start separation grows with dim). On Tiny the scale is
+    // the identity, so this is exactly the historical
+    // (18 + below(20), 30 + below(60)); on Small it is
+    // (21 + below(24), 36 + below(72)).
+    let scale = |v: u32| v * dim / GRID_DIM;
     let tc_a = (
-        18 + g.rng.below(20),
-        30 + g.rng.below(60),
+        scale(18) + g.rng.below(scale(20)),
+        scale(30) + g.rng.below(scale(60)),
     );
-    let tc_b = rot(tc_a.0, tc_a.1);
+    let tc_b = rot(dim, tc_a.0, tc_a.1);
 
     // Heights (MAP-05): RMS hill clumps — see `create_elevation`
     // — then rotational symmetrization (copy the lower-indexed
     // side), the map's fairness mirror, as always.
-    create_elevation(&mut g.height, &mut g.rng, tc_a, tc_b);
+    create_elevation(&mut g.height, &mut g.rng, tc_a, tc_b, dim);
     let hcopy = g.height.clone();
-    for y in 0..GRID_DIM {
-        for x in 0..GRID_DIM {
-            let (rx, ry) = rot(x, y);
-            if idx(rx, ry) < idx(x, y) {
-                g.height[idx(x, y)] = hcopy[idx(rx, ry)];
+    for y in 0..dim {
+        for x in 0..dim {
+            let (rx, ry) = rot(dim, x, y);
+            if idx(dim, rx, ry) < idx(dim, x, y) {
+                g.height[idx(dim, x, y)] = hcopy[idx(dim, rx, ry)];
             }
         }
     }
@@ -420,7 +459,7 @@ fn build(sub_seed: u64) -> Option<GeneratedMap> {
     // rewrite of the placed ponds — it draws no RNG and claims no
     // cells, so the rest of generation is untouched, and dry
     // seeds (no pond) stay bit-identical by construction.
-    rim_ponds(&mut g.terrain);
+    rim_ponds(dim, &mut g.terrain);
 
     // Claim the 3×3 around each Town Center: the start's villagers
     // and Scout spawn on its edge cells, so nothing may generate
@@ -443,7 +482,7 @@ fn build(sub_seed: u64) -> Option<GeneratedMap> {
     };
     for i in 0..g.nodes_a.len() {
         let (kind, x, y) = g.nodes_a[i];
-        let (mx, my) = rot(x, y);
+        let (mx, my) = rot(dim, x, y);
         if !g.claim(mx, my) {
             return None;
         }
@@ -451,16 +490,20 @@ fn build(sub_seed: u64) -> Option<GeneratedMap> {
     }
     for i in 0..g.animals_a.len() {
         let (kind, x, y) = g.animals_a[i];
-        let (mx, my) = rot(x, y);
+        let (mx, my) = rot(dim, x, y);
         if !g.claim(mx, my) {
             return None;
         }
         pkg_b.animals.push((kind, mx, my));
     }
 
-    // Neutral dressing: one mid-map forest, mirrored — extra wood
-    // for the mid game, owned by neither start.
-    g.place_neutral_forest();
+    // Neutral dressing: the mid-map forest(s), mirrored — extra
+    // wood for the mid game, owned by neither start. The count
+    // scales with map area (MAP-02, `neutral_forest_count`):
+    // one on Tiny and on Small alike.
+    for _ in 0..neutral_forest_count(dim) {
+        g.place_neutral_forest();
+    }
 
     // Flatten heights around both starts and every package node, so
     // each opening plays on level ground. The level is the Town
@@ -469,9 +512,9 @@ fn build(sub_seed: u64) -> Option<GeneratedMap> {
     // both starts by symmetrization; the documented rule puts the
     // TC area at the lowest elevation, and the tests pin exactly
     // 0 at both Town Centers across seeds.
-    let level_a = g.height[idx(tc_a.0, tc_a.1)];
-    flatten_start(&mut g.height, tc_a, level_a, &g.nodes_a);
-    flatten_start(&mut g.height, tc_b, level_a, &pkg_b.nodes);
+    let level_a = g.height[idx(dim, tc_a.0, tc_a.1)];
+    flatten_start(&mut g.height, tc_a, level_a, &g.nodes_a, dim);
+    flatten_start(&mut g.height, tc_b, level_a, &pkg_b.nodes, dim);
 
     // MAP-07: author one cliff line (and its rotational mirror) on
     // the finished height field — a raised shelf with one sheer
@@ -491,10 +534,10 @@ fn build(sub_seed: u64) -> Option<GeneratedMap> {
 
     // Materialize the grid: terrain, heights, and the tree blocks
     // (MAP-04: every tree node blocks its cell).
-    let mut grid = Grid::new();
-    for y in 0..GRID_DIM {
-        for x in 0..GRID_DIM {
-            let i = idx(x, y);
+    let mut grid = Grid::new_sized(dim);
+    for y in 0..dim {
+        for x in 0..dim {
+            let i = idx(dim, x, y);
             if g.terrain[i] != TERRAIN_LAND {
                 // Deep water and (complete W1) the shallows rims.
                 grid.set_terrain(x, y, g.terrain[i]);
@@ -515,7 +558,7 @@ fn build(sub_seed: u64) -> Option<GeneratedMap> {
     // Water W2a (ECO-15): fish placement — over the finished,
     // rimmed terrain, a pure function of it (no RNG draws, so
     // the candidate stream and every dry seed stay untouched).
-    g.neutral.extend(fish_placement(&g.terrain));
+    g.neutral.extend(fish_placement(dim, &g.terrain));
 
     let pkg_a = StartPackage {
         tc_cell: tc_a,
@@ -573,9 +616,9 @@ fn place_relics(
     for _ in 0..2 {
         let mut placed = false;
         for _ in 0..200 {
-            let x = 4 + rng.below(GRID_DIM - 8);
-            let y = 4 + rng.below(GRID_DIM - 8);
-            let (mx, my) = rot(x, y);
+            let x = 4 + rng.below(g.dim - 8);
+            let y = 4 + rng.below(g.dim - 8);
+            let (mx, my) = rot(g.dim, x, y);
             if (mx, my) == (x, y) || !clear(g, x, y) || !clear(g, mx, my) {
                 continue;
             }
@@ -592,11 +635,11 @@ fn place_relics(
     }
     // The center relic: scan rings outward from the map center
     // (row-major inside a ring — fully deterministic, no draws).
-    let center = (GRID_DIM / 2, GRID_DIM / 2);
+    let center = (g.dim / 2, g.dim / 2);
     let mut found = false;
-    'rings: for r in 0..GRID_DIM / 2 {
-        for y in 0..GRID_DIM {
-            for x in 0..GRID_DIM {
+    'rings: for r in 0..g.dim / 2 {
+        for y in 0..g.dim {
+            for x in 0..g.dim {
                 if chebyshev(x, y, center.0, center.1) != r {
                     continue;
                 }
@@ -620,23 +663,24 @@ fn place_relics(
 
 pub fn validate(map: &GeneratedMap) -> bool {
     let grid = &map.grid;
+    let dim = grid.width();
     // Flood fill over land (terrain only: trees stand *on* land and
     // deplete — a path "through" a forest is a path a player can
     // chop; water never depletes, so it bounds the flood for real).
     let (ta, tb) = (map.starts[0].tc_cell, map.starts[1].tc_cell);
-    let mut seen = vec![false; (GRID_DIM * GRID_DIM) as usize];
+    let mut seen = vec![false; (dim * dim) as usize];
     let mut stack = vec![ta];
-    seen[idx(ta.0, ta.1)] = true;
+    seen[idx(dim, ta.0, ta.1)] = true;
     let mut flood_size = 0usize;
     while let Some((x, y)) = stack.pop() {
         flood_size += 1;
         for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
             let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-            if nx < 0 || ny < 0 || nx >= GRID_DIM as i32 || ny >= GRID_DIM as i32 {
+            if nx < 0 || ny < 0 || nx >= dim as i32 || ny >= dim as i32 {
                 continue;
             }
             let (nx, ny) = (nx as u32, ny as u32);
-            let i = idx(nx, ny);
+            let i = idx(dim, nx, ny);
             // MAP-07: the flood is land movement — a cliff border
             // seals it, exactly as it seals A*.
             if !seen[i] && !grid.is_water(nx, ny) && !grid.is_cliff_between(x, y, nx, ny) {
@@ -647,7 +691,7 @@ pub fn validate(map: &GeneratedMap) -> bool {
     }
     // The starts connect, and the shared landmass is the map's bulk
     // (no start is enclosed in a pocket).
-    if !seen[idx(tb.0, tb.1)] || flood_size < 5_000 {
+    if !seen[idx(dim, tb.0, tb.1)] || flood_size < 5_000 {
         return false;
     }
     // Every package element stands on the shared landmass.
@@ -659,7 +703,7 @@ pub fn validate(map: &GeneratedMap) -> bool {
             .chain(pkg.animals.iter().map(|&(_, x, y)| (x, y)))
             .collect();
         for &(x, y) in &cells {
-            if !seen[idx(x, y)] {
+            if !seen[idx(dim, x, y)] {
                 return false;
             }
         }
@@ -685,7 +729,7 @@ pub fn validate(map: &GeneratedMap) -> bool {
             }
             continue;
         }
-        if !seen[idx(x, y)] {
+        if !seen[idx(dim, x, y)] {
             return false;
         }
     }
@@ -696,7 +740,7 @@ pub fn validate(map: &GeneratedMap) -> bool {
         return false;
     }
     for &(x, y) in &map.relics {
-        if !seen[idx(x, y)] {
+        if !seen[idx(dim, x, y)] {
             return false;
         }
     }
@@ -705,8 +749,8 @@ pub fn validate(map: &GeneratedMap) -> bool {
     // ground, not the seal this clearance guards; the deep core
     // it rings stands at least as far out by construction.)
     for pkg in &map.starts {
-        for y in 0..GRID_DIM {
-            for x in 0..GRID_DIM {
+        for y in 0..dim {
+            for x in 0..dim {
                 if grid.is_water(x, y)
                     && chebyshev(x, y, pkg.tc_cell.0, pkg.tc_cell.1)
                         <= WATER_START_CLEARANCE as u32
@@ -743,13 +787,14 @@ pub fn validate(map: &GeneratedMap) -> bool {
 /// placement cannot revoke a pond's site). Maps with no pond
 /// pass vacuously.
 fn ponds_have_rims_and_docks(grid: &Grid) -> bool {
+    let dim = grid.width();
     // Label the water-side regions (deep water + shallows).
-    let n = (GRID_DIM * GRID_DIM) as usize;
+    let n = (dim * dim) as usize;
     let mut region = vec![u32::MAX; n];
     let mut regions: Vec<(bool, bool)> = Vec::new(); // (has deep, has shallows)
-    for y in 0..GRID_DIM {
-        for x in 0..GRID_DIM {
-            let i = idx(x, y);
+    for y in 0..dim {
+        for x in 0..dim {
+            let i = idx(dim, x, y);
             if region[i] != u32::MAX || !grid.is_water_side(x, y) {
                 continue;
             }
@@ -766,11 +811,11 @@ fn ponds_have_rims_and_docks(grid: &Grid) -> bool {
                 }
                 for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
                     let (nx, ny) = (cx as i32 + dx, cy as i32 + dy);
-                    if nx < 0 || ny < 0 || nx >= GRID_DIM as i32 || ny >= GRID_DIM as i32 {
+                    if nx < 0 || ny < 0 || nx >= dim as i32 || ny >= dim as i32 {
                         continue;
                     }
                     let (nx, ny) = (nx as u32, ny as u32);
-                    let ni = idx(nx, ny);
+                    let ni = idx(dim, nx, ny);
                     if region[ni] == u32::MAX && grid.is_water_side(nx, ny) {
                         region[ni] = id;
                         stack.push((nx, ny));
@@ -789,14 +834,14 @@ fn ponds_have_rims_and_docks(grid: &Grid) -> bool {
     }
     // Mark the regions any terrain-legal Dock site serves.
     let mut served = vec![false; regions.len()];
-    for ay in 0..GRID_DIM - 2 {
-        for ax in 0..GRID_DIM - 2 {
+    for ay in 0..dim - 2 {
+        for ax in 0..dim - 2 {
             if !grid.dock_terrain_ok(ax, ay, 3) {
                 continue;
             }
             for dy in 0..3 {
                 for dx in 0..3 {
-                    let r = region[idx(ax + dx, ay + dy)];
+                    let r = region[idx(dim, ax + dx, ay + dy)];
                     if r != u32::MAX {
                         served[r as usize] = true;
                     }
@@ -818,9 +863,29 @@ fn ponds_have_rims_and_docks(grid: &Grid) -> bool {
 /// the template gains one fixed pond-with-rim (and its rotational
 /// mirror), so the fallback carries the water domain too.
 fn fallback() -> GeneratedMap {
-    let mut grid = Grid::new();
-    for y in 0..GRID_DIM {
-        for x in 0..GRID_DIM {
+    fallback_sized(GRID_DIM)
+}
+
+/// The fixed fallback template, at `dim` (MAP-02): used only if
+/// every randomized candidate fails validation (a generator bug,
+/// by construction of the retry loop). Hand-authored from the
+/// §2.3 band midpoints on flat level-1 ground — valid by
+/// construction, and still passed through `validate` by the
+/// caller path in tests.
+///
+/// The template is authored in the Tiny (120) frame and
+/// translated by half the size growth (`off`), so every relative
+/// distance — package bands, pond clearances, relic clearances —
+/// is preserved on a larger map: `off` is 0 on Tiny (the
+/// historical template, untouched) and 12 on Small. A size
+/// smaller than Tiny would need its own template (the offset
+/// would go negative).
+fn fallback_sized(dim: u32) -> GeneratedMap {
+    debug_assert!(dim >= GRID_DIM, "the fallback template is built outward from Tiny");
+    let off = ((dim - GRID_DIM) / 2) as i32;
+    let mut grid = Grid::new_sized(dim);
+    for y in 0..dim {
+        for x in 0..dim {
             grid.set_height(x, y, 1);
         }
     }
@@ -832,7 +897,7 @@ fn fallback() -> GeneratedMap {
     // rim rule is `rim_ponds`' own: a disc cell orthogonally
     // adjacent to land becomes shallows; the plus-shaped core
     // stays deep.
-    for &(pcx, pcy) in &[(60i32, 20i32), (59, 99)] {
+    for &(pcx, pcy) in &[(60i32 + off, 20i32 + off), (59 + off, 99 + off)] {
         let mut disc: Vec<(u32, u32)> = Vec::new();
         for dy in -2..=2i32 {
             for dx in -2..=2i32 {
@@ -848,7 +913,7 @@ fn fallback() -> GeneratedMap {
             grid.set_terrain(x, y, if rim { TERRAIN_SHALLOWS } else { TERRAIN_WATER });
         }
     }
-    let tc_a = (26u32, 60u32);
+    let tc_a = ((26 + off) as u32, (60 + off) as u32);
     // (kind, dx, dy) offsets from the Town Center cell — band
     // midpoints, fixed forever.
     let node_offsets: &[(NodeKind, i32, i32)] = &[
@@ -900,13 +965,13 @@ fn fallback() -> GeneratedMap {
     // Forests as fixed rectangles: main woodline west, second
     // north — solid blocks (the readability pass removed the old
     // modulo holes; a template forest is a contiguous mass too).
-    for x in 8..=12u32 {
-        for y in 52..=58u32 {
+    for x in (8 + off) as u32..=(12 + off) as u32 {
+        for y in (52 + off) as u32..=(58 + off) as u32 {
             nodes_a.push((NodeKind::Tree, x, y));
         }
     }
-    for x in 30..=34u32 {
-        for y in 42..=45u32 {
+    for x in (30 + off) as u32..=(34 + off) as u32 {
+        for y in (42 + off) as u32..=(45 + off) as u32 {
             nodes_a.push((NodeKind::Tree, x, y));
         }
     }
@@ -942,10 +1007,10 @@ fn fallback() -> GeneratedMap {
         .map(|&(k, dx, dy)| (k, (tc_a.0 as i32 + dx) as u32, (tc_a.1 as i32 + dy) as u32))
         .collect();
     let mirror = |v: &[(NodeKind, u32, u32)]| -> Vec<(NodeKind, u32, u32)> {
-        v.iter().map(|&(k, x, y)| (k, GRID_DIM - 1 - x, GRID_DIM - 1 - y)).collect()
+        v.iter().map(|&(k, x, y)| (k, dim - 1 - x, dim - 1 - y)).collect()
     };
     let mirror_a = |v: &[(EntityKind, u32, u32)]| -> Vec<(EntityKind, u32, u32)> {
-        v.iter().map(|&(k, x, y)| (k, GRID_DIM - 1 - x, GRID_DIM - 1 - y)).collect()
+        v.iter().map(|&(k, x, y)| (k, dim - 1 - x, dim - 1 - y)).collect()
     };
     let pkg_a = StartPackage {
         tc_cell: tc_a,
@@ -953,7 +1018,7 @@ fn fallback() -> GeneratedMap {
         animals: animals_a.clone(),
     };
     let pkg_b = StartPackage {
-        tc_cell: rot(tc_a.0, tc_a.1),
+        tc_cell: rot(dim, tc_a.0, tc_a.1),
         nodes: mirror(&nodes_a),
         animals: mirror_a(&animals_a),
     };
@@ -967,9 +1032,9 @@ fn fallback() -> GeneratedMap {
     // Water W2a (ECO-15): the template's two fixed ponds stock
     // fish by the same pure placement (read back off the grid).
     let terrain_now: Vec<u8> = {
-        let mut v = Vec::with_capacity((GRID_DIM * GRID_DIM) as usize);
-        for y in 0..GRID_DIM {
-            for x in 0..GRID_DIM {
+        let mut v = Vec::with_capacity((dim * dim) as usize);
+        for y in 0..dim {
+            for x in 0..dim {
                 v.push(grid.terrain_at(x, y));
             }
         }
@@ -978,13 +1043,19 @@ fn fallback() -> GeneratedMap {
     GeneratedMap {
         grid,
         starts: [pkg_a, pkg_b],
-        neutral_nodes: fish_placement(&terrain_now),
+        neutral_nodes: fish_placement(dim, &terrain_now),
         // MAP-13: the template's five relics — two mirrored
         // pairs and the equal-distance center cell (59, 26:
         // Chebyshev 34 from both Town Centers), all on free
         // land at least 20 tiles from both starts, verified
         // against this template's fixed cells.
-        relics: vec![(50, 40), (69, 79), (45, 85), (74, 34), (59, 26)],
+        relics: vec![
+            ((50 + off) as u32, (40 + off) as u32),
+            ((69 + off) as u32, (79 + off) as u32),
+            ((45 + off) as u32, (85 + off) as u32),
+            ((74 + off) as u32, (34 + off) as u32),
+            ((59 + off) as u32, (26 + off) as u32),
+        ],
     }
 }
 
@@ -1023,15 +1094,18 @@ fn fallback() -> GeneratedMap {
 /// in the public record: the mechanism is documented, the
 /// distribution is random by design (research-de/
 /// map05-map03-generation.md, 2026-11-22).
-fn create_elevation(height: &mut [u8], rng: &mut Pcg32, tc_a: (u32, u32), tc_b: (u32, u32)) {
+fn create_elevation(height: &mut [u8], rng: &mut Pcg32, tc_a: (u32, u32), tc_b: (u32, u32), dim: u32) {
     /// Tile budget at the 100×100 reference base.
     const BASE_TILES: u32 = 1_250;
     /// Hill count.
     const CLUMPS: u32 = 16;
     /// Tiles between elevation levels.
     const SPACING: u32 = 1;
-    let tiles = BASE_TILES * GRID_DIM * GRID_DIM / (100 * 100);
-    create_elevation_with(height, rng, &[tc_a, tc_b], MAX_HEIGHT, tiles, CLUMPS, SPACING);
+    // MAP-02: the tile budget scales with map area against the
+    // 100×100 reference base (the RMS `set-scale-by-size` rule,
+    // sk-01 §a A.3.2) — 1,800 tiles on Tiny, 2,592 on Small.
+    let tiles = BASE_TILES * dim * dim / (100 * 100);
+    create_elevation_with(height, rng, &[tc_a, tc_b], MAX_HEIGHT, tiles, CLUMPS, SPACING, dim);
 }
 
 /// The parameterized core of `create_elevation` (split out so
@@ -1044,8 +1118,9 @@ fn create_elevation_with(
     total_tiles: u32,
     clumps: u32,
     spacing: u32,
+    dim: u32,
 ) {
-    let n = (GRID_DIM * GRID_DIM) as usize;
+    let n = (dim * dim) as usize;
     // Clump ownership: which clump owns each cell, or -1.
     let mut owner: Vec<i32> = vec![-1; n];
     let mut hills: Vec<(u8, Vec<(u32, u32)>)> = Vec::new();
@@ -1066,15 +1141,15 @@ fn create_elevation_with(
         // crowded field simply fields one hill fewer).
         let mut center = None;
         for _ in 0..64 {
-            let x = MARGIN as u32 + rng.below(GRID_DIM - 2 * MARGIN as u32);
-            let y = MARGIN as u32 + rng.below(GRID_DIM - 2 * MARGIN as u32);
-            if owner[idx(x, y)] < 0 && !barred(x, y) {
+            let x = MARGIN as u32 + rng.below(dim - 2 * MARGIN as u32);
+            let y = MARGIN as u32 + rng.below(dim - 2 * MARGIN as u32);
+            if owner[idx(dim, x, y)] < 0 && !barred(x, y) {
                 center = Some((x, y));
                 break;
             }
         }
         let Some(center) = center else { continue };
-        let cells = grow_clump(rng, &mut owner, c as i32, center, size, &barred);
+        let cells = grow_clump(rng, &mut owner, c as i32, center, size, &barred, dim);
         if !cells.is_empty() {
             hills.push((peak, cells));
         }
@@ -1087,10 +1162,10 @@ fn create_elevation_with(
     // max composition steps by at most 1 between neighbors —
     // the natural field never authors a cliff (MAP-07).
     for (peak, cells) in &hills {
-        let insets = chebyshev_insets(cells);
+        let insets = chebyshev_insets(dim, cells);
         for (k, &(x, y)) in cells.iter().enumerate() {
             let lvl = ((insets[k] + spacing - 1) / spacing).min(u32::from(*peak)) as u8;
-            let i = idx(x, y);
+            let i = idx(dim, x, y);
             if lvl > height[i] {
                 height[i] = lvl;
             }
@@ -1113,17 +1188,18 @@ fn grow_clump(
     center: (u32, u32),
     size: u32,
     barred: &dyn Fn(u32, u32) -> bool,
+    dim: u32,
 ) -> Vec<(u32, u32)> {
     let mut cells: Vec<(u32, u32)> = Vec::new();
     let mut frontier: Vec<(u32, u32)> = Vec::new();
-    clump_claim(owner, &mut frontier, &mut cells, clump, center, barred);
+    clump_claim(owner, &mut frontier, &mut cells, clump, center, barred, dim);
     while (cells.len() as u32) < size && !frontier.is_empty() {
         let pick = rng.below(frontier.len() as u32) as usize;
         let (x, y) = frontier.swap_remove(pick);
-        if owner[idx(x, y)] >= 0 {
+        if owner[idx(dim, x, y)] >= 0 {
             continue; // claimed since it entered the frontier
         }
-        clump_claim(owner, &mut frontier, &mut cells, clump, (x, y), barred);
+        clump_claim(owner, &mut frontier, &mut cells, clump, (x, y), barred, dim);
     }
     cells
 }
@@ -1137,8 +1213,9 @@ fn clump_claim(
     clump: i32,
     cell: (u32, u32),
     barred: &dyn Fn(u32, u32) -> bool,
+    dim: u32,
 ) {
-    owner[idx(cell.0, cell.1)] = clump;
+    owner[idx(dim, cell.0, cell.1)] = clump;
     cells.push(cell);
     for dy in -1i32..=1 {
         for dx in -1i32..=1 {
@@ -1146,11 +1223,11 @@ fn clump_claim(
                 continue;
             }
             let (nx, ny) = (cell.0 as i32 + dx, cell.1 as i32 + dy);
-            if nx < MARGIN || ny < MARGIN || nx >= GRID_DIM as i32 - MARGIN || ny >= GRID_DIM as i32 - MARGIN {
+            if nx < MARGIN || ny < MARGIN || nx >= dim as i32 - MARGIN || ny >= dim as i32 - MARGIN {
                 continue;
             }
             let (nx, ny) = (nx as u32, ny as u32);
-            if owner[idx(nx, ny)] < 0 && !barred(nx, ny) {
+            if owner[idx(dim, nx, ny)] < 0 && !barred(nx, ny) {
                 frontier.push((nx, ny));
             }
         }
@@ -1162,11 +1239,11 @@ fn clump_claim(
 /// that turns a grown blob into a hill, rising one level per
 /// inset ring (modulo `spacing`). Multi-source BFS inward from
 /// the clump's boundary, 8-neighborhood.
-fn chebyshev_insets(cells: &[(u32, u32)]) -> Vec<u32> {
-    let n = (GRID_DIM * GRID_DIM) as usize;
+fn chebyshev_insets(dim: u32, cells: &[(u32, u32)]) -> Vec<u32> {
+    let n = (dim * dim) as usize;
     let mut member = vec![false; n];
     for &(x, y) in cells {
-        member[idx(x, y)] = true;
+        member[idx(dim, x, y)] = true;
     }
     let mut dist = vec![0u32; n];
     let mut queue: std::collections::VecDeque<(u32, u32)> = std::collections::VecDeque::new();
@@ -1178,31 +1255,31 @@ fn chebyshev_insets(cells: &[(u32, u32)]) -> Vec<u32> {
                     continue;
                 }
                 let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                if nx < 0 || ny < 0 || nx >= GRID_DIM as i32 || ny >= GRID_DIM as i32
-                    || !member[idx(nx as u32, ny as u32)]
+                if nx < 0 || ny < 0 || nx >= dim as i32 || ny >= dim as i32
+                    || !member[idx(dim, nx as u32, ny as u32)]
                 {
                     edge = true;
                 }
             }
         }
         if edge {
-            dist[idx(x, y)] = 1;
+            dist[idx(dim, x, y)] = 1;
             queue.push_back((x, y));
         }
     }
     while let Some((x, y)) = queue.pop_front() {
-        let d = dist[idx(x, y)];
+        let d = dist[idx(dim, x, y)];
         for dy in -1i32..=1 {
             for dx in -1i32..=1 {
                 if dx == 0 && dy == 0 {
                     continue;
                 }
                 let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                if nx < 0 || ny < 0 || nx >= GRID_DIM as i32 || ny >= GRID_DIM as i32 {
+                if nx < 0 || ny < 0 || nx >= dim as i32 || ny >= dim as i32 {
                     continue;
                 }
                 let (nx, ny) = (nx as u32, ny as u32);
-                let ni = idx(nx, ny);
+                let ni = idx(dim, nx, ny);
                 if member[ni] && dist[ni] == 0 {
                     dist[ni] = d + 1;
                     queue.push_back((nx, ny));
@@ -1210,7 +1287,7 @@ fn chebyshev_insets(cells: &[(u32, u32)]) -> Vec<u32> {
             }
         }
     }
-    cells.iter().map(|&(x, y)| dist[idx(x, y)]).collect()
+    cells.iter().map(|&(x, y)| dist[idx(dim, x, y)]).collect()
 }
 
 /// Flatten one start's ground: the disc (radius 14 at the start's
@@ -1223,11 +1300,12 @@ fn flatten_start(
     tc: (u32, u32),
     level: u8,
     nodes: &[(NodeKind, u32, u32)],
+    dim: u32,
 ) {
-    for y in 0..GRID_DIM {
-        for x in 0..GRID_DIM {
+    for y in 0..dim {
+        for x in 0..dim {
             let d = chebyshev(x, y, tc.0, tc.1);
-            let i = idx(x, y);
+            let i = idx(dim, x, y);
             if d <= 14 {
                 height[i] = level;
             } else if d <= 18 {
@@ -1245,14 +1323,14 @@ fn flatten_start(
     // own), then a radius-2 disc is leveled to it.
     let node_levels: Vec<u8> = nodes
         .iter()
-        .map(|&(_, nx, ny)| height[idx(nx, ny)])
+        .map(|&(_, nx, ny)| height[idx(dim, nx, ny)])
         .collect();
     for (k, &(_, nx, ny)) in nodes.iter().enumerate() {
         for dy in -2i32..=2 {
             for dx in -2i32..=2 {
                 let (x, y) = (nx as i32 + dx, ny as i32 + dy);
-                if x >= 0 && y >= 0 && x < GRID_DIM as i32 && y < GRID_DIM as i32 {
-                    height[idx(x as u32, y as u32)] = node_levels[k];
+                if x >= 0 && y >= 0 && x < dim as i32 && y < dim as i32 {
+                    height[idx(dim, x as u32, y as u32)] = node_levels[k];
                 }
             }
         }
@@ -1304,8 +1382,8 @@ fn author_cliffs(g: &mut Gen, tc_a: (u32, u32), tc_b: (u32, u32)) {
     /// Chebyshev clearance from either Town Center.
     const CLEAR: u32 = 26;
     let mut n = 0i32;
-    for ay in (8..GRID_DIM as i32 - 8).step_by(3) {
-        for ax in (8..GRID_DIM as i32 - 8).step_by(3) {
+    for ay in (8..g.dim as i32 - 8).step_by(3) {
+        for ax in (8..g.dim as i32 - 8).step_by(3) {
             n += 1;
             if try_cliff(g, ax, ay, LEN, n % 2 == 0, tc_a, tc_b, CLEAR) {
                 return;
@@ -1372,7 +1450,7 @@ fn try_cliff(
                 return false;
             }
             let (x, y) = (x as u32, y as u32);
-            if g.terrain[idx(x, y)] != TERRAIN_LAND || g.occ[idx(x, y)] != 0 {
+            if g.terrain[idx(g.dim, x, y)] != TERRAIN_LAND || g.occ[idx(g.dim, x, y)] != 0 {
                 return false;
             }
             if chebyshev(x, y, tc_a.0, tc_a.1) < clear
@@ -1392,17 +1470,17 @@ fn try_cliff(
     let mut mirror_rect: Vec<(u32, u32)> = Vec::new();
     let mut mirror_forced: Vec<((u32, u32), u8)> = Vec::new();
     for &(x, y) in &rect {
-        let (mx, my) = rot(x, y);
+        let (mx, my) = rot(g.dim, x, y);
         if rect.contains(&(mx, my)) {
             return false;
         }
-        if g.terrain[idx(mx, my)] != TERRAIN_LAND || g.occ[idx(mx, my)] != 0 {
+        if g.terrain[idx(g.dim, mx, my)] != TERRAIN_LAND || g.occ[idx(g.dim, mx, my)] != 0 {
             return false;
         }
         mirror_rect.push((mx, my));
     }
     for &((x, y), h) in &forced {
-        mirror_forced.push((rot(x, y), h));
+        mirror_forced.push((rot(g.dim, x, y), h));
     }
     // MAP-05 perimeter discipline: every forced cell's neighbors
     // outside the two shapes — natural cells — and the shapes'
@@ -1418,26 +1496,30 @@ fn try_cliff(
     for &((x, y), h) in forced.iter().chain(mirror_forced.iter()) {
         for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
             let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-            if nx < 0 || ny < 0 || nx >= GRID_DIM as i32 || ny >= GRID_DIM as i32 {
+            if nx < 0 || ny < 0 || nx >= g.dim as i32 || ny >= g.dim as i32 {
                 continue;
             }
             let (nx, ny) = (nx as u32, ny as u32);
             if in_shape((nx, ny)) && is_forced((nx, ny)) {
                 continue;
             }
-            if g.height[idx(nx, ny)].abs_diff(h) > 2 {
+            if g.height[idx(g.dim, nx, ny)].abs_diff(h) > 2 {
                 return false;
             }
         }
     }
     for &((x, y), h) in forced.iter().chain(mirror_forced.iter()) {
-        g.height[idx(x, y)] = h;
+        g.height[idx(g.dim, x, y)] = h;
     }
     true
 }
 
 /// The working state of one candidate build.
 struct Gen {
+    /// Cells per axis of the map being built (MAP-02): 120 on
+    /// Tiny, 144 on Small. Every placement range and index in
+    /// this struct reads this, never the Tiny constant.
+    dim: u32,
     rng: Pcg32,
     terrain: Vec<u8>,
     height: Vec<u8>,
@@ -1451,15 +1533,15 @@ struct Gen {
 
 impl Gen {
     fn in_bounds(&self, x: i32, y: i32) -> bool {
-        x >= MARGIN && y >= MARGIN && x < GRID_DIM as i32 - MARGIN && y < GRID_DIM as i32 - MARGIN
+        x >= MARGIN && y >= MARGIN && x < self.dim as i32 - MARGIN && y < self.dim as i32 - MARGIN
     }
 
     /// A cell a package element may occupy: in bounds, dry land,
     /// unclaimed.
     fn free(&self, x: u32, y: u32) -> bool {
         self.in_bounds(x as i32, y as i32)
-            && self.terrain[idx(x, y)] == TERRAIN_LAND
-            && self.occ[idx(x, y)] == 0
+            && self.terrain[idx(self.dim, x, y)] == TERRAIN_LAND
+            && self.occ[idx(self.dim, x, y)] == 0
     }
 
     /// Claim a cell for a mirrored element: must currently be free.
@@ -1467,7 +1549,7 @@ impl Gen {
         if !self.free(x, y) {
             return false;
         }
-        self.occ[idx(x, y)] = 1;
+        self.occ[idx(self.dim, x, y)] = 1;
         true
     }
 
@@ -1475,8 +1557,8 @@ impl Gen {
         for dy in -1i32..=1 {
             for dx in -1i32..=1 {
                 let (x, y) = (c.0 as i32 + dx, c.1 as i32 + dy);
-                if x >= 0 && y >= 0 && x < GRID_DIM as i32 && y < GRID_DIM as i32 {
-                    self.occ[idx(x as u32, y as u32)] = 1;
+                if x >= 0 && y >= 0 && x < self.dim as i32 && y < self.dim as i32 {
+                    self.occ[idx(self.dim, x as u32, y as u32)] = 1;
                 }
             }
         }
@@ -1688,7 +1770,7 @@ impl Gen {
     /// One pond (a small disc) plus its rotational mirror. Skipped
     /// silently when the spot is taken — ponds are dressing.
     fn place_pond(&mut self, tc_a: (u32, u32), tc_b: (u32, u32)) {
-        let Some(center) = self.pick_point_in_band((60, 60), 18, 46) else {
+        let Some(center) = self.pick_point_in_band((self.dim / 2, self.dim / 2), 18, 46) else {
             return;
         };
         if chebyshev(center.0, center.1, tc_a.0, tc_a.1) <= WATER_START_CLEARANCE as u32 + 2
@@ -1712,26 +1794,26 @@ impl Gen {
         }
         // Both the pond and its mirror must be untouched land.
         for &(x, y) in &cells {
-            let (mx, my) = rot(x, y);
-            if self.terrain[idx(x, y)] != TERRAIN_LAND
-                || self.terrain[idx(mx, my)] != TERRAIN_LAND
-                || self.occ[idx(x, y)] != 0
-                || self.occ[idx(mx, my)] != 0
+            let (mx, my) = rot(self.dim, x, y);
+            if self.terrain[idx(self.dim, x, y)] != TERRAIN_LAND
+                || self.terrain[idx(self.dim, mx, my)] != TERRAIN_LAND
+                || self.occ[idx(self.dim, x, y)] != 0
+                || self.occ[idx(self.dim, mx, my)] != 0
             {
                 return;
             }
         }
         for &(x, y) in &cells {
-            let (mx, my) = rot(x, y);
-            self.terrain[idx(x, y)] = TERRAIN_WATER;
-            self.terrain[idx(mx, my)] = TERRAIN_WATER;
+            let (mx, my) = rot(self.dim, x, y);
+            self.terrain[idx(self.dim, x, y)] = TERRAIN_WATER;
+            self.terrain[idx(self.dim, mx, my)] = TERRAIN_WATER;
         }
     }
 
     /// The mid-map neutral forest pair (dressing): one blob, its
     /// mirror claimed cell-for-cell where free.
     fn place_neutral_forest(&mut self) {
-        let Some(center) = self.pick_point_in_band((60, 60), 6, 20) else {
+        let Some(center) = self.pick_point_in_band((self.dim / 2, self.dim / 2), 6, 20) else {
             return;
         };
         let radius = 2 + self.rng.below(2) as i32;
@@ -1765,7 +1847,7 @@ impl Gen {
             }
         }
         for (x, y) in placed {
-            let (mx, my) = rot(x, y);
+            let (mx, my) = rot(self.dim, x, y);
             if self.claim(mx, my) {
                 self.neutral.push((NodeKind::Tree, mx, my));
             }
@@ -1940,11 +2022,11 @@ mod tests {
         let starts = [(30u32, 30u32), (89u32, 89u32)];
         let mut field = vec![0u8; (GRID_DIM * GRID_DIM) as usize];
         let mut rng = Pcg32::new(12_345);
-        create_elevation_with(&mut field, &mut rng, &starts, MAX_HEIGHT, 1_800, 16, 1);
+        create_elevation_with(&mut field, &mut rng, &starts, MAX_HEIGHT, 1_800, 16, 1, GRID_DIM);
         let mut max_seen = 0u8;
         for y in 0..GRID_DIM {
             for x in 0..GRID_DIM {
-                let h = field[idx(x, y)];
+                let h = field[idx(GRID_DIM, x, y)];
                 max_seen = max_seen.max(h);
                 assert!(h <= MAX_HEIGHT, "height {h} above the cap at ({x}, {y})");
                 for &(sx, sy) in &starts {
@@ -1957,13 +2039,13 @@ mod tests {
                 }
                 if x + 1 < GRID_DIM {
                     assert!(
-                        h.abs_diff(field[idx(x + 1, y)]) <= 1,
+                        h.abs_diff(field[idx(GRID_DIM, x + 1, y)]) <= 1,
                         "natural step > 1 at ({x}, {y})"
                     );
                 }
                 if y + 1 < GRID_DIM {
                     assert!(
-                        h.abs_diff(field[idx(x, y + 1)]) <= 1,
+                        h.abs_diff(field[idx(GRID_DIM, x, y + 1)]) <= 1,
                         "natural step > 1 at ({x}, {y})"
                     );
                 }
@@ -1984,14 +2066,14 @@ mod tests {
         let starts = [(30u32, 30u32), (89u32, 89u32)];
         let mut field = vec![0u8; (GRID_DIM * GRID_DIM) as usize];
         let mut rng = Pcg32::new(777);
-        create_elevation_with(&mut field, &mut rng, &starts, MAX_HEIGHT, 1, 1, 1);
+        create_elevation_with(&mut field, &mut rng, &starts, MAX_HEIGHT, 1, 1, 1, GRID_DIM);
         assert_eq!(field.iter().copied().max(), Some(1));
         let mut f1 = vec![0u8; (GRID_DIM * GRID_DIM) as usize];
         let mut r1 = Pcg32::new(4_242);
-        create_elevation_with(&mut f1, &mut r1, &starts, MAX_HEIGHT, 1_800, 16, 1);
+        create_elevation_with(&mut f1, &mut r1, &starts, MAX_HEIGHT, 1_800, 16, 1, GRID_DIM);
         let mut f2 = vec![0u8; (GRID_DIM * GRID_DIM) as usize];
         let mut r2 = Pcg32::new(4_242);
-        create_elevation_with(&mut f2, &mut r2, &starts, MAX_HEIGHT, 1_800, 16, 2);
+        create_elevation_with(&mut f2, &mut r2, &starts, MAX_HEIGHT, 1_800, 16, 2, GRID_DIM);
         let m1 = f1.iter().copied().max().unwrap();
         let m2 = f2.iter().copied().max().unwrap();
         assert!(
@@ -2276,6 +2358,17 @@ mod tests {
     fn fallback_template_validates() {
         let m = fallback();
         assert!(validate(&m), "the fallback template must always validate");
+    }
+
+    #[test]
+    fn fallback_template_scales_to_small() {
+        // MAP-02: the same template translated by half the size
+        // growth (off 12) validates on Small too, at 144×144
+        // with its five relics.
+        let m = fallback_sized(MapSize::Small.tiles());
+        assert_eq!((m.grid.width(), m.grid.height()), (144, 144));
+        assert_eq!(m.relics.len(), 5);
+        assert!(validate(&m), "the Small fallback template must validate");
     }
 
     #[test]

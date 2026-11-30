@@ -1,14 +1,17 @@
 //! Deterministic coarse grid + A* pathfinding (M1, reshaped by M7).
 //!
-//! The world is a fixed square spanning `[-WORLD_HALF, WORLD_HALF)` on each
-//! axis, divided into a coarse grid of square cells. A* runs on cell indices
-//! with integer costs and fully deterministic tie-breaking, so the same
-//! query always returns the same path on every platform, including WASM.
+//! The world is a square spanning `[-half, half)` on each axis,
+//! divided into a coarse grid of square cells, where `half` is
+//! the grid's own dimension × 2 world units (`Grid::world_half`
+//! — 240 on the default Tiny map, MAP-02). A* runs on cell
+//! indices with integer costs and fully deterministic
+//! tie-breaking, so the same query always returns the same path
+//! on every platform, including WASM.
 //!
 //! M7 reshape: the fixed 50×50 test arena (compile-time wall layout) is
 //! gone. The grid is now the rulebook's 2-player map size — Tiny,
-//! 120×120 tiles (MAP-02) — at the sim's long-standing scale of one
-//! cell = one tile = 4 world units, and its contents are *generated*
+//! 120×120 tiles by default (MAP-02; Small is 144×144) — at the sim's
+//! long-standing scale of one cell = one tile = 4 world units, and its contents are *generated*
 //! per match by `mapgen`: a terrain layer (land/deep water, plus
 //! the shallows tag and the two movement domains of the W1 grid
 //! half — MAP-03/08, MOV-11), a
@@ -24,14 +27,20 @@
 use fixed::types::I16F16;
 use std::collections::BinaryHeap;
 
-/// World half-extent in world units: the world spans [-240, 240).
-/// (const via raw bits: 240 × 2^16 = 15728640.)
+/// World half-extent in world units for the default (Tiny) map:
+/// the world spans [-240, 240). (const via raw bits: 240 × 2^16
+/// = 15728640.) Larger sizes derive their half from their own
+/// dimension — see `Grid::world_half` (MAP-02: half = dim × 2
+/// world units, so Tiny's 120 tiles give 240 here).
 pub const WORLD_HALF: I16F16 = I16F16::from_bits(15_728_640);
 /// Cell edge length in world units (coarse grid): 4 × 2^16 = 262144.
 /// One cell is one rulebook tile (MAP-01's convention, M3).
 pub const CELL_SIZE: I16F16 = I16F16::from_bits(262_144);
-/// Grid dimension, in cells per axis: (2 * 240) / 4 = 120 — the
-/// rulebook's Tiny map, the 2-player size (MAP-02).
+/// Grid dimension, in cells per axis, of the default map:
+/// (2 * 240) / 4 = 120 — the rulebook's Tiny map, the 2-player
+/// size (MAP-02). A `Grid` carries its own dimension (`dim`);
+/// this constant is only the Tiny default — `Grid::new()` and
+/// every pre-MAP-02 caller build it.
 pub const GRID_DIM: u32 = 120;
 
 /// Terrain tag: ordinary land — every land unit may stand here.
@@ -281,16 +290,25 @@ pub const CLIFF_STEP: u8 = 3;
 const COST_ORTHO: i64 = 10;
 const COST_DIAG: i64 = 14;
 
-fn cell_count() -> usize {
-    (GRID_DIM * GRID_DIM) as usize
-}
-
 /// The coarse navigation grid. All layers are explicit state and part
 /// of the state hash: terrain and heights from the map generator,
 /// the node-block layer tracking live trees, and the dynamic layer
 /// of cells blocked by placed buildings (M2.5).
+///
+/// MAP-02: the grid carries its own dimension (`dim`, cells per
+/// axis) — Tiny is 120, Small 144 — instead of reading the
+/// `GRID_DIM` constant. Every layer is `dim × dim`; bounds, A*
+/// and the world↔cell conversions all read `self.dim`, so a
+/// larger map is the same code on a bigger canvas. The dimension
+/// is hashed state (`hash_parts` writes width/height before the
+/// layers), so two matches on different sizes can never silently
+/// agree — and a Tiny grid's stream is byte-identical to the
+/// pre-MAP-02 stream, because its dimension and layers are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grid {
+    /// Cells per axis (MAP-02): 120 on Tiny, 144 on Small. The
+    /// grid is square; width and height are both this value.
+    dim: u32,
     /// Per-cell terrain tag (`TERRAIN_LAND` / `TERRAIN_WATER` /
     /// `TERRAIN_SHALLOWS`), row-major. Set once by the generator;
     /// never changes in play.
@@ -311,26 +329,53 @@ pub struct Grid {
 impl Grid {
     /// An empty map: flat land everywhere, no water, no trees, no
     /// buildings. The match generator starts from this and carves
-    /// the match's Arabia into it.
+    /// the match's Arabia into it. The default (Tiny) size.
     pub fn new() -> Self {
+        Self::new_sized(GRID_DIM)
+    }
+
+    /// An empty map of `dim` cells per axis (MAP-02): the same
+    /// flat land as `new`, on a bigger (or smaller) canvas.
+    pub fn new_sized(dim: u32) -> Self {
+        debug_assert!(dim > 0, "a grid needs at least one cell per axis");
+        let n = (dim * dim) as usize;
         Grid {
-            terrain: vec![TERRAIN_LAND; cell_count()],
-            height: vec![0; cell_count()],
-            node_block: vec![0; cell_count()],
-            dynamic: vec![0; cell_count()],
+            dim,
+            terrain: vec![TERRAIN_LAND; n],
+            height: vec![0; n],
+            node_block: vec![0; n],
+            dynamic: vec![0; n],
         }
     }
 
+    /// Cells per axis (MAP-02): 120 on Tiny, 144 on Small.
+    pub fn dim(&self) -> u32 {
+        self.dim
+    }
+
+    /// World half-extent in world units for this grid's size:
+    /// the world spans [-half, half), with half = dim × 2 world
+    /// units (one tile = 4 units, MAP-01) — 240 on Tiny, 288 on
+    /// Small. The client reads this from the ABI (`world_half`),
+    /// so a larger map renders end-to-end with no client change.
+    pub fn world_half(&self) -> I16F16 {
+        I16F16::from_num(self.dim as i32 * 2)
+    }
+
+    fn cell_count(&self) -> usize {
+        (self.dim * self.dim) as usize
+    }
+
     pub fn width(&self) -> u32 {
-        GRID_DIM
+        self.dim
     }
 
     pub fn height(&self) -> u32 {
-        GRID_DIM
+        self.dim
     }
 
-    fn idx(x: u32, y: u32) -> usize {
-        (y * GRID_DIM + x) as usize
+    fn idx(&self, x: u32, y: u32) -> usize {
+        (y * self.dim + x) as usize
     }
 
     /// Out-of-bounds counts as blocked: the world edge is a wall
@@ -346,10 +391,10 @@ impl Grid {
     ///   state, not grid blocks. Shallows and deep water are both
     ///   passable.
     pub fn is_blocked_for(&self, domain: Domain, x: u32, y: u32) -> bool {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return true;
         }
-        let i = Self::idx(x, y);
+        let i = self.idx(x, y);
         // MAP03-A: the terrain half reads the terrain table —
         // a domain is refused exactly when its row entry is not
         // passable; the node/dynamic layers are unchanged.
@@ -372,19 +417,19 @@ impl Grid {
     /// water: `is_water` stays the deep-water test the land
     /// flood, the corner rule and map validation already mean.
     pub fn is_water(&self, x: u32, y: u32) -> bool {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return true;
         }
-        self.terrain[Self::idx(x, y)] == TERRAIN_WATER
+        self.terrain[self.idx(x, y)] == TERRAIN_WATER
     }
 
     /// Whether the cell is shallows — the amphibious tag both
     /// domains enter. Out of bounds is never shallows.
     pub fn is_shallows(&self, x: u32, y: u32) -> bool {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return false;
         }
-        self.terrain[Self::idx(x, y)] == TERRAIN_SHALLOWS
+        self.terrain[self.idx(x, y)] == TERRAIN_SHALLOWS
     }
 
     /// Whether the cell is on the water side of a shoreline:
@@ -441,8 +486,8 @@ impl Grid {
                 let (nx, ny) = (x as i32 + dx, y as i32 + dy);
                 nx >= 0
                     && ny >= 0
-                    && nx < GRID_DIM as i32
-                    && ny < GRID_DIM as i32
+                    && nx < self.dim as i32
+                    && ny < self.dim as i32
                     && self.is_coast_land(nx as u32, ny as u32)
             })
     }
@@ -456,7 +501,7 @@ impl Grid {
     /// shore. A shallows cell beside land is a shore cell (it is
     /// water-side, and it touches land).
     pub fn is_shore(&self, x: u32, y: u32) -> bool {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return false;
         }
         // MAP03-B: the two readings are stated over the terrain
@@ -472,7 +517,7 @@ impl Grid {
                     let (nx, ny) = (x as i32 + dx, y as i32 + dy);
                     // Out of bounds is water-side (the edge wall reads
                     // as deep water), so an edge land cell is a shore.
-                    (nx < 0 || ny < 0 || nx >= GRID_DIM as i32 || ny >= GRID_DIM as i32)
+                    (nx < 0 || ny < 0 || nx >= self.dim as i32 || ny >= self.dim as i32)
                         || self.is_water_side(nx as u32, ny as u32)
                 })
         } else if self.is_water_side(x, y) {
@@ -483,7 +528,7 @@ impl Grid {
                 .iter()
                 .any(|&(dx, dy)| {
                     let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                    if nx < 0 || ny < 0 || nx >= GRID_DIM as i32 || ny >= GRID_DIM as i32 {
+                    if nx < 0 || ny < 0 || nx >= self.dim as i32 || ny >= self.dim as i32 {
                         return false;
                     }
                     let nrow = terrain_row(self.terrain_at(nx as u32, ny as u32));
@@ -529,7 +574,7 @@ impl Grid {
     /// this half, so a rimmed pond's Dock site is a terrain fact
     /// that package placement on the shore ring cannot revoke.
     pub fn dock_terrain_ok(&self, ax: u32, ay: u32, size: u32) -> bool {
-        if ax + size > GRID_DIM || ay + size > GRID_DIM {
+        if ax + size > self.dim || ay + size > self.dim {
             return false;
         }
         let mut water_side = false;
@@ -585,7 +630,7 @@ impl Grid {
     /// this is the one terrain implementation the sim and the
     /// client's ghost mirror both read.
     pub fn fish_trap_placement_ok(&self, ax: u32, ay: u32) -> bool {
-        if ax >= GRID_DIM || ay >= GRID_DIM {
+        if ax >= self.dim || ay >= self.dim {
             return false;
         }
         self.is_water_side(ax, ay)
@@ -596,10 +641,10 @@ impl Grid {
     /// The terrain tag of a cell (out of bounds reads as water —
     /// the wall at the world's edge).
     pub fn terrain_at(&self, x: u32, y: u32) -> u8 {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return TERRAIN_WATER;
         }
-        self.terrain[Self::idx(x, y)]
+        self.terrain[self.idx(x, y)]
     }
 
     /// The nearest unblocked cell to (x, y), searching expanding
@@ -647,28 +692,28 @@ impl Grid {
 
     /// Set a cell's terrain tag (generator use).
     pub fn set_terrain(&mut self, x: u32, y: u32, tag: u8) {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return;
         }
-        let i = Self::idx(x, y);
+        let i = self.idx(x, y);
         self.terrain[i] = tag;
     }
 
     /// The elevation level of a cell, 0..=`MAX_HEIGHT` (out of
     /// bounds reads as 0).
     pub fn height_at(&self, x: u32, y: u32) -> u8 {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return 0;
         }
-        self.height[Self::idx(x, y)]
+        self.height[self.idx(x, y)]
     }
 
     /// Set a cell's elevation level (generator use).
     pub fn set_height(&mut self, x: u32, y: u32, level: u8) {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return;
         }
-        let i = Self::idx(x, y);
+        let i = self.idx(x, y);
         self.height[i] = level;
     }
 
@@ -749,59 +794,59 @@ impl Grid {
     /// Whether a live tree blocks this cell (the node-block layer
     /// alone — water and buildings do not count).
     pub fn is_node_blocked(&self, x: u32, y: u32) -> bool {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return false;
         }
-        self.node_block[Self::idx(x, y)] != 0
+        self.node_block[self.idx(x, y)] != 0
     }
 
     /// Set or clear the tree block on one cell (generation, and the
     /// economy phase the tick a tree depletes — MAP-04).
     pub fn set_node_block(&mut self, x: u32, y: u32, value: bool) {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return;
         }
-        let i = Self::idx(x, y);
+        let i = self.idx(x, y);
         self.node_block[i] = u8::from(value);
     }
 
     /// Whether a building (dynamic layer) blocks this cell. Terrain
     /// and trees alone do not count.
     pub fn is_dynamic(&self, x: u32, y: u32) -> bool {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return false;
         }
-        self.dynamic[Self::idx(x, y)] != 0
+        self.dynamic[self.idx(x, y)] != 0
     }
 
     /// Set or clear the dynamic (building) block on one cell.
     pub fn set_dynamic(&mut self, x: u32, y: u32, value: bool) {
-        if x >= GRID_DIM || y >= GRID_DIM {
+        if x >= self.dim || y >= self.dim {
             return;
         }
-        let i = Self::idx(x, y);
+        let i = self.idx(x, y);
         self.dynamic[i] = u8::from(value);
     }
 
     /// World coordinates → cell indices, clamped into the grid.
     pub fn world_to_cell(&self, wx: I16F16, wy: I16F16) -> (u32, u32) {
-        let cx = ((wx + WORLD_HALF) / CELL_SIZE)
+        let cx = ((wx + self.world_half()) / CELL_SIZE)
             .floor()
             .to_num::<i32>()
-            .clamp(0, GRID_DIM as i32 - 1) as u32;
-        let cy = ((wy + WORLD_HALF) / CELL_SIZE)
+            .clamp(0, self.dim as i32 - 1) as u32;
+        let cy = ((wy + self.world_half()) / CELL_SIZE)
             .floor()
             .to_num::<i32>()
-            .clamp(0, GRID_DIM as i32 - 1) as u32;
+            .clamp(0, self.dim as i32 - 1) as u32;
         (cx, cy)
     }
 
     /// Cell indices → world coordinates of the cell center.
     pub fn cell_center(&self, cx: u32, cy: u32) -> (I16F16, I16F16) {
         let wx =
-            I16F16::from_num(cx as i32) * CELL_SIZE + CELL_SIZE / I16F16::from_num(2) - WORLD_HALF;
+            I16F16::from_num(cx as i32) * CELL_SIZE + CELL_SIZE / I16F16::from_num(2) - self.world_half();
         let wy =
-            I16F16::from_num(cy as i32) * CELL_SIZE + CELL_SIZE / I16F16::from_num(2) - WORLD_HALF;
+            I16F16::from_num(cy as i32) * CELL_SIZE + CELL_SIZE / I16F16::from_num(2) - self.world_half();
         (wx, wy)
     }
 
@@ -840,7 +885,7 @@ impl Grid {
         // cell is a static land obstacle exactly when its terrain
         // is not land-passable (deep water, for the existing
         // tags; shallows are land-passable, so not obstacles).
-        (0..cell_count())
+        (0..self.cell_count())
             .map(|i| {
                 u8::from(!terrain_row(self.terrain[i]).land_passable || self.node_block[i] != 0)
             })
@@ -979,9 +1024,9 @@ impl Grid {
         if start == goal {
             return Some(vec![start]);
         }
-        let cell_index = |x: u32, y: u32| (y * GRID_DIM + x) as usize;
+        let cell_index = |x: u32, y: u32| (y * self.dim + x) as usize;
         const INF: i64 = i64::MAX / 4;
-        let n = (GRID_DIM * GRID_DIM) as usize;
+        let n = (self.dim * self.dim) as usize;
         let mut g_score = vec![INF; n];
         let mut came_from = vec![u32::MAX; n];
         let mut closed = vec![false; n];
@@ -1053,17 +1098,17 @@ impl Grid {
                 let mut c = ci;
                 while c != start_idx {
                     c = came_from[c] as usize;
-                    path.push(((c as u32) % GRID_DIM, (c as u32) / GRID_DIM));
+                    path.push(((c as u32) % self.dim, (c as u32) / self.dim));
                 }
                 path.reverse();
                 return Some(path);
             }
-            let cx = (ci as u32) % GRID_DIM;
-            let cy = (ci as u32) / GRID_DIM;
+            let cx = (ci as u32) % self.dim;
+            let cy = (ci as u32) / self.dim;
             for &(dx, dy, cost) in &DIRS {
                 let nx = cx as i32 + dx;
                 let ny = cy as i32 + dy;
-                if nx < 0 || ny < 0 || nx >= GRID_DIM as i32 || ny >= GRID_DIM as i32 {
+                if nx < 0 || ny < 0 || nx >= self.dim as i32 || ny >= self.dim as i32 {
                     continue;
                 }
                 let (nx, ny) = (nx as u32, ny as u32);
@@ -1270,7 +1315,7 @@ mod tests {
             assert_eq!(g.is_blocked_for(Domain::Water, x, 60), !row.ship_passable);
             assert_eq!(g.is_water_side(x, 60), row.water_side);
             assert_eq!(g.terrain_buildable(x, 60), row.buildable);
-            assert_eq!(g.blocked_bytes()[Grid::idx(x, 60)], u8::from(!row.land_passable));
+            assert_eq!(g.blocked_bytes()[g.idx(x, 60)], u8::from(!row.land_passable));
         }
         // Out of bounds reads as deep water through the table too.
         assert!(g.is_water_side(120, 0));
@@ -1323,7 +1368,7 @@ mod tests {
             assert_eq!(g.is_water_side(x, 60), r.water_side, "tag {tag} water-side");
             assert_eq!(g.terrain_buildable(x, 60), r.buildable, "tag {tag} buildable");
             assert_eq!(g.terrain_build_class(x, 60), r.build_class, "tag {tag} class");
-            assert_eq!(g.blocked_bytes()[Grid::idx(x, 60)], u8::from(!r.land_passable));
+            assert_eq!(g.blocked_bytes()[g.idx(x, 60)], u8::from(!r.land_passable));
         }
         // A ship sails on beach / ice-nav / mangrove but never
         // on dirt: a water-domain path from deep water onto a

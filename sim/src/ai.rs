@@ -859,7 +859,7 @@ fn find_anchor(
                     continue;
                 }
                 let (ax, ay) = (ax as u32, ay as u32);
-                let (x, y) = crate::build::footprint_center(ax, ay, fp.w, fp.h);
+                let (x, y) = crate::build::footprint_center(sim.grid().world_half(), ax, ay, fp.w, fp.h);
                 tried += 1;
                 // The cap sits far out on purpose: a grown base
                 // crowds the inner rings with buildings and with
@@ -888,7 +888,7 @@ fn find_anchor(
 fn expected_enemy_start(sim: &Sim) -> Option<(I16F16, I16F16)> {
     let tc = sim.tc_entity_of(OWNER_OPPONENT)?;
     let (cx, cy) = sim.grid().world_to_cell(tc.pos_x, tc.pos_y);
-    let (mx, my) = (crate::GRID_DIM - 1 - cx, crate::GRID_DIM - 1 - cy);
+    let (mx, my) = (sim.grid().width() - 1 - cx, sim.grid().width() - 1 - cy);
     Some(sim.grid().cell_center(mx, my))
 }
 
@@ -2201,8 +2201,8 @@ mod tests {
     fn near_tc_cell(sim: &Sim, dx: i32, dy: i32) -> (u32, u32) {
         let tc = sim.tc_entity_of(OWNER_OPPONENT).expect("AI Town Center");
         let (cx, cy) = sim.grid().world_to_cell(tc.pos_x, tc.pos_y);
-        let x = (cx as i32 + dx).clamp(2, crate::GRID_DIM as i32 - 8);
-        let y = (cy as i32 + dy).clamp(2, crate::GRID_DIM as i32 - 8);
+        let x = (cx as i32 + dx).clamp(2, sim.grid().width() as i32 - 8);
+        let y = (cy as i32 + dy).clamp(2, sim.grid().width() as i32 - 8);
         (x as u32, y as u32)
     }
 
@@ -2325,8 +2325,8 @@ mod tests {
         let (tcx, tcy) = sim.grid().world_to_cell(tc.pos_x, tc.pos_y);
         for i in 0..n {
             let cell = (
-                (tcx as i32 + 4 + i as i32).clamp(0, crate::GRID_DIM as i32 - 1) as u32,
-                (tcy as i32 + 4).clamp(0, crate::GRID_DIM as i32 - 1) as u32,
+                (tcx as i32 + 4 + i as i32).clamp(0, sim.grid().width() as i32 - 1) as u32,
+                (tcy as i32 + 4).clamp(0, sim.grid().width() as i32 - 1) as u32,
             );
             let (x, y) = sim.grid().cell_center(cell.0, cell.1);
             sim.entities.push(crate::entity::Entity::spawned(

@@ -28,7 +28,7 @@
 use fixed::types::I16F16;
 
 use crate::entity::{EntityKind, Task};
-use crate::grid::{Domain, GRID_DIM};
+use crate::grid::Domain;
 use crate::Sim;
 
 /// GAR-09: a Transport Ship carries at most 5 land units
@@ -136,7 +136,7 @@ impl Sim {
                         continue; // this ring only
                     }
                     let (cx, cy) = (scx as i32 + dx, scy as i32 + dy);
-                    if cx < 0 || cy < 0 || cx >= GRID_DIM as i32 || cy >= GRID_DIM as i32 {
+                    if cx < 0 || cy < 0 || cx >= self.grid.width() as i32 || cy >= self.grid.width() as i32 {
                         continue;
                     }
                     let (cx, cy) = (cx as u32, cy as u32);
@@ -185,7 +185,7 @@ impl Sim {
                     continue;
                 }
                 let (cx, cy) = (scx as i32 + dx, scy as i32 + dy);
-                if cx < 0 || cy < 0 || cx >= GRID_DIM as i32 || cy >= GRID_DIM as i32 {
+                if cx < 0 || cy < 0 || cx >= self.grid.width() as i32 || cy >= self.grid.width() as i32 {
                     continue;
                 }
                 let (cx, cy) = (cx as u32, cy as u32);
@@ -206,7 +206,7 @@ impl Sim {
                         continue;
                     }
                     let (cx, cy) = (scx as i32 + dx, scy as i32 + dy);
-                    if cx < 0 || cy < 0 || cx >= GRID_DIM as i32 || cy >= GRID_DIM as i32 {
+                    if cx < 0 || cy < 0 || cx >= self.grid.width() as i32 || cy >= self.grid.width() as i32 {
                         continue;
                     }
                     let (cx, cy) = (cx as u32, cy as u32);
@@ -459,7 +459,7 @@ impl Sim {
                         continue;
                     }
                     let (cx, cy) = (scx as i32 + dx, scy as i32 + dy);
-                    if cx < 0 || cy < 0 || cx >= GRID_DIM as i32 || cy >= GRID_DIM as i32 {
+                    if cx < 0 || cy < 0 || cx >= self.grid.width() as i32 || cy >= self.grid.width() as i32 {
                         continue;
                     }
                     let (cx, cy) = (cx as u32, cy as u32);

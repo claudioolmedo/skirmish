@@ -2242,7 +2242,7 @@ impl Sim {
         let mut candidates: Vec<(i64, usize, I16F16, I16F16, bool)> = Vec::new();
         for (order, (cx, cy)) in cells.iter().enumerate() {
             let (cx, cy) = (*cx, *cy);
-            if cx >= crate::GRID_DIM || cy >= crate::GRID_DIM {
+            if cx >= self.grid.width() || cy >= self.grid.width() {
                 continue;
             }
             let center = self.grid.cell_center(cx, cy);

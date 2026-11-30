@@ -312,7 +312,7 @@ impl Sim {
         };
         let mut out = Vec::new();
         for (cx, cy) in crate::build::rect_ring_cells(anchor.0, anchor.1, w, h) {
-            if cx >= crate::GRID_DIM || cy >= crate::GRID_DIM {
+            if cx >= self.grid.width() || cy >= self.grid.width() {
                 continue;
             }
             if cell_free(cx, cy) {
@@ -331,7 +331,7 @@ impl Sim {
                 let p = (cx0 + ox, cy0 + oy);
                 if dock_host {
                     let (ccx, ccy) = self.grid.world_to_cell(p.0, p.1);
-                    if ccx >= crate::GRID_DIM || ccy >= crate::GRID_DIM || !cell_free(ccx, ccy) {
+                    if ccx >= self.grid.width() || ccy >= self.grid.width() || !cell_free(ccx, ccy) {
                         continue;
                     }
                 }
@@ -725,8 +725,8 @@ impl Sim {
         ] {
             let p = (rx + ox, ry + oy);
             let (cx, cy) = self.grid.world_to_cell(p.0, p.1);
-            if cx < crate::GRID_DIM
-                && cy < crate::GRID_DIM
+            if cx < self.grid.width()
+                && cy < self.grid.width()
                 && !self.grid.is_blocked(cx, cy)
                 && self.grid.find_path((px, py), p).is_some()
             {

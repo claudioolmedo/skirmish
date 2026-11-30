@@ -162,8 +162,28 @@ instance, is stored in world units as tiles × 4 — `units.rs`). ·
 shipped in part (M7) — the 2-player size, Tiny 120×120 tiles, is the
 world (world units [-240, 240), 1 tile = 1 cell = 4 units); the client
 reads every dimension from the ABI, so sizes parameterize end-to-end
-when more land. · *Status:* **DIFFERS** (Tiny only; the larger sizes
-and their object/timer scaling are not implemented).
+when more land. Extended (MAP-02 first slice, 2026-11-29): Small
+(144×144, DE's second size) exists end-to-end as an opt-in — the
+sim, the generator and the ABI are parameterized on `MapSize`
+(Tiny default, Small tag 1): the grid carries its own dimension
+(world half 288 on Small), the generator scales start separation
+linearly with size, the elevation tile budget by area (RMS
+`set-scale-by-size`, 100×100 base), and the neutral-forest count
+by area (one forest on Tiny and on Small alike — 144²/120² =
+1.44 → 1); the per-start package does NOT scale (DE deals the
+same start package on every size) and the relic count stays five
+on every 2-player size; the Wonder/Relic countdowns read the
+size's row of VIC-02's table (200 years on Tiny and on Small
+alike — 60,000 ticks). The Tiny stream is byte-identical (the
+golden hash is unchanged; the size joins the hash only while
+non-default) and saves round-trip through the stored grid
+dimensions. No lobby size picker yet (a later slice): the size
+is selected by the sim/API parameter only. · *Status:* **DIFFERS**
+(Tiny + Small exist; Medium 168, Large 200, Huge 240, Gigantic
+300, Ludicrous 480 and their scaling still wait — and the exact
+RMS neutral-object counts per size are not in any public table,
+so further count scaling stays a proposal until a size's counts
+are documented).
 
 **MAP-03 — Terrain types gate movement and placement.** Terrains include
 grass, dirt, sand, snow, ice, beach, shallows, and deep water. Each terrain
@@ -4362,9 +4382,8 @@ off-default and the countdown state only while a hold stands). Every
 tick (after the relic phase) the sim censuses the map's live relic
 entities against each player's Monastery relic stores (the P5d
 building lists): the player whose stores hold *every* relic accrues
-the countdown, from `RELIC_VICTORY_DURATION_TICKS` — Tiny's 200
-years from VIC-02's table at 1 year = 5 s (60,000 ticks; only Tiny
-exists, MAP-02); any tick without the full hold — a relic retrieved,
+the countdown, from the size's row of VIC-02's table — 200 years
+at 1 year = 5 s (60,000 ticks on Tiny and on Small alike, MAP-02); any tick without the full hold — a relic retrieved,
 a Monastery razed and its store dropped, a relic still on the ground
 or in a monk's hands — resets it outright, and a map with zero
 relics never starts ("all of zero" is not a hold). At expiry

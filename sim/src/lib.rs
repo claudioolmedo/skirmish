@@ -140,6 +140,8 @@ mod map03b_tests;
 #[cfg(test)]
 mod map03c0_tests;
 #[cfg(test)]
+mod map02_tests;
+#[cfg(test)]
 mod water_w2a_tests;
 #[cfg(test)]
 mod water_w2b_tests;
@@ -253,6 +255,97 @@ pub use grid::{
     TERRAIN_SAND, TERRAIN_SHALLOWS, TERRAIN_SNOW, TERRAIN_WATER, WORLD_HALF,
 };
 pub use mapgen::{GeneratedMap, MapKind};
+
+/// The map size a match runs under (MAP-02): the square tile
+/// count per side. Tiny (120×120) is the default — the only size
+/// that existed before MAP-02's first slice — and Small (144×144)
+/// is the second size. Both are DE's Scenario Editor sizes
+/// (Fandom, *Scenario Editor (Age of Empires II)*: "Tiny
+/// (2 player) [120], Small (3 player) [144]"). Later sizes
+/// extend this enum in landing order (Medium 168, Normal 200,
+/// Large 220, Huge 240, Giant 252, Massive 276, Enormous 300,
+/// Colossal 320, Incredible 360, Monstrous 400, Ludicrous 480 —
+/// sk-01 §d D1); the tag values are append-only, like every
+/// other ABI tag in this codebase.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MapSize {
+    /// Tiny: 120×120 tiles — DE's 2-player size, the default.
+    #[default]
+    Tiny,
+    /// Small: 144×144 tiles — DE's 3-player size.
+    Small,
+}
+
+impl MapSize {
+    /// Tiles per side.
+    pub const fn tiles(self) -> u32 {
+        match self {
+            MapSize::Tiny => 120,
+            MapSize::Small => 144,
+        }
+    }
+
+    /// Whether this is the default size (Tiny).
+    pub const fn is_default(self) -> bool {
+        match self {
+            MapSize::Tiny => true,
+            MapSize::Small => false,
+        }
+    }
+
+    /// The WASM ABI tag: 0 = Tiny, 1 = Small. Future sizes take
+    /// the next free tags in landing order; tags are append-only.
+    pub const fn tag(self) -> u8 {
+        match self {
+            MapSize::Tiny => 0,
+            MapSize::Small => 1,
+        }
+    }
+
+    /// Inverse of `tag`; `None` for a tag no size carries.
+    pub const fn from_tag(tag: u8) -> Option<Self> {
+        match tag {
+            0 => Some(MapSize::Tiny),
+            1 => Some(MapSize::Small),
+            _ => None,
+        }
+    }
+
+    /// The size from its tile count (`None` for a count no size
+    /// carries) — the save loader's reading of the stored grid
+    /// dimensions.
+    pub const fn from_tiles(tiles: u32) -> Option<Self> {
+        match tiles {
+            120 => Some(MapSize::Tiny),
+            144 => Some(MapSize::Small),
+            _ => None,
+        }
+    }
+
+    /// VIC-02's Wonder / VIC-03's Relic countdown length in game
+    /// years on this size — the shared duration table (wiki,
+    /// Relic; re-fetched 2026-11-03, resolved 2026-11-16 from
+    /// the pre-107882 prose rule: "On a tiny, small, or medium
+    /// map, the length is 200 years"): Tiny 200, Small 200.
+    /// Later sizes add their rows here when they land
+    /// (documented: Medium 200, Normal 300, Large 350, Huge
+    /// 400, Enormous 450, Monstrous 500, Ludicrous 500;
+    /// undocumented anywhere found: Giant, Massive, Colossal,
+    /// Incredible — no values are invented for those).
+    pub const fn victory_years(self) -> u64 {
+        match self {
+            MapSize::Tiny => 200,
+            MapSize::Small => 200,
+        }
+    }
+
+    /// The same countdown in ticks: one game year = 5 s of game
+    /// time at 60 ticks/s, so a year is 300 ticks — 60,000 ticks
+    /// on Tiny and on Small alike.
+    pub const fn victory_duration_ticks(self) -> u64 {
+        self.victory_years() * 300
+    }
+}
 pub use hash::Fnv1a64;
 pub use rng::Pcg32;
 pub use steer::{MAX_SPEED, SEPARATION_RADIUS, SLOW_RADIUS, WAYPOINT_REACH};
@@ -1114,8 +1207,9 @@ pub struct VictorySettings {
     pub sudden_death: bool,
     /// VIC-03: Relic victory (Standard games) — a player who
     /// garrisons *all* of the map's relics in their Monasteries
-    /// starts the map-size countdown (`RELIC_VICTORY_DURATION_TICKS`
-    /// on this game's only size, Tiny); holding them until it
+    /// starts the map-size countdown (the size's row of
+    /// VIC-02's table — 200 years on Tiny and on Small alike,
+    /// `MapSize::victory_duration_ticks`); holding them until it
     /// expires wins, losing any one cancels it. Opt-in, like
     /// every Package C condition: off in plain Conquest.
     pub relic_victory: bool,
@@ -1136,13 +1230,14 @@ pub struct VictorySettings {
     pub king_of_the_hill: bool,
     /// VIC-02: Wonder victory (Standard games) — a player with a
     /// completed Wonder standing starts the map-size countdown
-    /// (`WONDER_VICTORY_DURATION_TICKS` on this game's only size,
-    /// Tiny — the shared VIC-02/VIC-03 duration table); holding
-    /// it until it expires wins, and losing the Wonder (razed
-    /// or deleted) cancels it outright. Opt-in per condition,
-    /// like VIC-03: off in plain Conquest, and no combined
-    /// "Standard" flag exists — each Standard condition is its
-    /// own opt-in, the VIC-03 precedent.
+    /// (the size's row of the shared VIC-02/VIC-03 duration
+    /// table — 200 years on Tiny and on Small alike,
+    /// `MapSize::victory_duration_ticks`); holding it until it
+    /// expires wins, and losing the Wonder (razed or deleted)
+    /// cancels it outright. Opt-in per condition, like VIC-03:
+    /// off in plain Conquest, and no combined "Standard" flag
+    /// exists — each Standard condition is its own opt-in, the
+    /// VIC-03 precedent.
     pub wonder_victory: bool,
     /// VIC-12 (Teams T2): Allied Victory — with this opt-in on,
     /// every win/lose predicate in `match_state` lifts from the
@@ -1331,16 +1426,22 @@ impl TeamSettings {
 /// MORE_MAP_SIZES expansion; the loop re-fetched the Relic
 /// article the rulebook itself cites and follows the current
 /// table, as with every DE-side change. VIC-02's note is
-/// updated in the same commit.)
-pub const RELIC_VICTORY_DURATION_TICKS: u64 = 60_000;
+/// updated in the same commit.) The live path no longer reads
+/// this constant: `relic_outcome` / `relic_countdown` read the
+/// size's lookup (`MapSize::victory_duration_ticks`, MAP-02),
+/// which is this same 60,000 ticks on Tiny and on Small alike.
+/// The constant stays as Tiny's value for the tests that pin it.
+pub const RELIC_VICTORY_DURATION_TICKS: u64 = MapSize::Tiny.victory_duration_ticks();
 
 /// VIC-02's countdown length: the Wonder victory shares VIC-03's
 /// duration table (the rulebook's VIC-02/VIC-03 entries read the
 /// same map-size years — DE runs both Standard countdowns on the
 /// one table), so on Tiny it is the same 200 years = 60,000
 /// ticks. A named constant of its own so each rule's duration
-/// stays readable at its use site.
-pub const WONDER_VICTORY_DURATION_TICKS: u64 = 60_000;
+/// stays readable at its use site. Like its relic twin, the live
+/// path reads the size's lookup now (MAP-02); this stays as
+/// Tiny's value for the tests that pin it.
+pub const WONDER_VICTORY_DURATION_TICKS: u64 = MapSize::Tiny.victory_duration_ticks();
 
 /// One Town Center's production state (M5): its production queue,
 /// progress, and rally point. Before M5 these lived as loose fields
@@ -1580,6 +1681,12 @@ pub struct Sim {
     /// non-default (see `hash_parts`), so an Arabia stream — the
     /// golden included — stays byte-identical to the pre-C0 one.
     map_kind: MapKind,
+    /// The map size in force (MAP-02): Tiny unless the match was
+    /// opened at another size. Set at construction alongside
+    /// `map_kind`; never changes. Hashed only while non-default
+    /// (see `hash_parts`), so a Tiny stream — the golden
+    /// included — stays byte-identical to the pre-MAP-02 one.
+    map_size: MapSize,
     /// The directed diplomacy stance table (Teams T3a, NET-11):
     /// `stance[viewer slot][other slot]`, a `STANCE_*` tag per
     /// cell. Initialized from `teams` at construction (same
@@ -1757,6 +1864,21 @@ impl Sim {
         )
     }
 
+    /// Create a match at an explicit map size (MAP-02): plain
+    /// Conquest and default teams, on `size`. `MapSize::Tiny`
+    /// here is exactly `new_match` — Tiny is the default size.
+    pub fn new_match_sized(seed: u64, mode: MatchMode, size: MapSize) -> Self {
+        debug_assert!(mode.is_match());
+        Self::with_settings_teams_kind_size(
+            seed,
+            mode,
+            VictorySettings::conquest(),
+            TeamSettings::default(),
+            MapKind::Arabia,
+            size,
+        )
+    }
+
     /// Plain-Conquest construction: `with_settings` with the
     /// default victory settings.
     pub fn with_mode(seed: u64, mode: MatchMode) -> Self {
@@ -1802,8 +1924,27 @@ impl Sim {
         teams: TeamSettings,
         map_kind: MapKind,
     ) -> Self {
+        Self::with_settings_teams_kind_size(
+            seed, mode, victory, teams, map_kind, MapSize::Tiny,
+        )
+    }
+
+    /// The shared constructor with explicit team settings, map
+    /// kind AND map size (MAP-02): `with_settings_teams_kind`
+    /// plus the size the map is generated at
+    /// (`mapgen::generate_for_sized`). Every older constructor
+    /// passes `MapSize::Tiny` (the default size), under which the
+    /// match is byte-identical to before MAP-02.
+    pub fn with_settings_teams_kind_size(
+        seed: u64,
+        mode: MatchMode,
+        victory: VictorySettings,
+        teams: TeamSettings,
+        map_kind: MapKind,
+        map_size: MapSize,
+    ) -> Self {
         let rng = Pcg32::new(seed);
-        let map = mapgen::generate_for(map_kind, seed);
+        let map = mapgen::generate_for_sized(map_kind, map_size, seed);
         let grid = map.grid.clone();
         let pkg = &map.starts[0];
         let (tc_x, tc_y) = grid.cell_center(pkg.tc_cell.0, pkg.tc_cell.1);
@@ -1863,7 +2004,7 @@ impl Sim {
             nodes.push(ResourceNode::placed(i as u32, kind, pos_x, pos_y));
         }
 
-        let cell_total = (GRID_DIM * GRID_DIM) as usize;
+        let cell_total = (grid.width() * grid.height()) as usize;
         let mut sim = Sim {
             tick: 0,
             rng,
@@ -1873,6 +2014,7 @@ impl Sim {
             stance: initial_stance_table(&teams),
             teams,
             map_kind,
+            map_size,
             relic_holder: None,
             relic_hold_ticks: 0,
             wonder_holder: None,
@@ -2006,6 +2148,11 @@ impl Sim {
     /// The map kind this match runs under (MAP03-C0).
     pub fn map_kind(&self) -> MapKind {
         self.map_kind
+    }
+
+    /// The map size this match runs under (MAP-02).
+    pub fn map_size(&self) -> MapSize {
+        self.map_size
     }
 
     /// The team id of a player seat (Teams T1): the seat's raw
@@ -2165,7 +2312,7 @@ impl Sim {
     /// it a few cells off center, never onto a node or a tree).
     fn place_monument(&mut self) {
         let fp = BuildingKind::Monument.footprint();
-        let c = (GRID_DIM / 2) as i32;
+        let c = (self.grid.width() / 2) as i32;
         if let Some((ax, ay)) = self.find_start_anchor(
             c - fp.w as i32 / 2,
             c - fp.h as i32 / 2,
@@ -2274,7 +2421,7 @@ impl Sim {
     /// and the Monument), where placement is the match's
     /// definition rather than a player's order.
     fn start_footprint_free(&self, ax: u32, ay: u32, w: u32, h: u32) -> bool {
-        if ax + w > GRID_DIM || ay + h > GRID_DIM {
+        if ax + w > self.grid.width() || ay + h > self.grid.width() {
             return false;
         }
         // Living Town Centers' reserved ground (BLD-16) — the
@@ -2381,7 +2528,8 @@ impl Sim {
         let id = self.next_building_id;
         self.next_building_id += 1;
         let fp = kind.footprint();
-        let (pos_x, pos_y) = build::footprint_center(cell_x, cell_y, fp.w, fp.h);
+        let (pos_x, pos_y) =
+            build::footprint_center(self.grid.world_half(), cell_x, cell_y, fp.w, fp.h);
         let mut building = Building {
             id,
             kind,
@@ -2575,6 +2723,7 @@ impl Sim {
                         .is_some()
                     {
                         camp_centers.push(build::footprint_center(
+                            self.grid.world_half(),
                             ax,
                             ay,
                             lumber_fp.w,
@@ -2907,10 +3056,10 @@ impl Sim {
                     continue;
                 }
                 let (x, y) = (cx as i32 + dx, cy as i32 + dy);
-                if x < 0 || y < 0 || x >= GRID_DIM as i32 || y >= GRID_DIM as i32 {
+                if x < 0 || y < 0 || x >= self.grid.width() as i32 || y >= self.grid.width() as i32 {
                     continue;
                 }
-                let i = ((y as u32) * GRID_DIM + (x as u32)) as usize;
+                let i = ((y as u32) * self.grid.width() + (x as u32)) as usize;
                 if self.fog[slot][i] != 2 {
                     self.fog[slot][i] = 2;
                     self.fog_visible[slot].push(i as u32);
@@ -2978,11 +3127,11 @@ impl Sim {
     /// One cell's visibility state for a player (0/1/2 as in
     /// `visibility`); out-of-grid cells and non-players read 0.
     pub fn cell_visibility(&self, owner: u8, cx: u32, cy: u32) -> u8 {
-        if cx >= GRID_DIM || cy >= GRID_DIM {
+        if cx >= self.grid.width() || cy >= self.grid.width() {
             return 0;
         }
         match player_slot(owner) {
-            Some(slot) => self.fog[slot][(cy * GRID_DIM + cx) as usize],
+            Some(slot) => self.fog[slot][(cy * self.grid.width() + cx) as usize],
             None => 0,
         }
     }
@@ -5107,7 +5256,7 @@ impl Sim {
             return None;
         }
         let holder = self.relic_holder?;
-        if self.relic_hold_ticks < RELIC_VICTORY_DURATION_TICKS {
+        if self.relic_hold_ticks < self.map_size.victory_duration_ticks() {
             return None;
         }
         if self.victory.allied_victory {
@@ -5130,7 +5279,10 @@ impl Sim {
             return None;
         }
         let holder = self.relic_holder?;
-        let left = RELIC_VICTORY_DURATION_TICKS.saturating_sub(self.relic_hold_ticks);
+        let left = self
+            .map_size
+            .victory_duration_ticks()
+            .saturating_sub(self.relic_hold_ticks);
         Some((holder, left))
     }
 
@@ -5238,7 +5390,7 @@ impl Sim {
             return None;
         }
         let holder = self.wonder_holder?;
-        if self.wonder_hold_ticks < WONDER_VICTORY_DURATION_TICKS {
+        if self.wonder_hold_ticks < self.map_size.victory_duration_ticks() {
             return None;
         }
         if self.victory.allied_victory {
@@ -5261,7 +5413,10 @@ impl Sim {
             return None;
         }
         let holder = self.wonder_holder?;
-        let left = WONDER_VICTORY_DURATION_TICKS.saturating_sub(self.wonder_hold_ticks);
+        let left = self
+            .map_size
+            .victory_duration_ticks()
+            .saturating_sub(self.wonder_hold_ticks);
         Some((holder, left))
     }
 
@@ -6954,7 +7109,7 @@ impl Sim {
             // cadence and re-pick from where the scout stands.
             if self.tick % FOG_RECOMPUTE_INTERVAL == 0 {
                 if let Some((tx, ty)) = self.entities[idx].auto_target {
-                    if self.fog[slot][(ty * GRID_DIM + tx) as usize] != 0 {
+                    if self.fog[slot][(ty * self.grid.width() + tx) as usize] != 0 {
                         let e = &mut self.entities[idx];
                         e.auto_target = None;
                         e.order = None;
@@ -6983,18 +7138,18 @@ impl Sim {
         let (px, py) = (self.entities[idx].pos_x, self.entities[idx].pos_y);
         let (scx, scy) = self.grid.world_to_cell(px, py);
         let mut cands: Vec<(i64, u32)> = Vec::new();
-        for cy in 0..GRID_DIM {
-            for cx in 0..GRID_DIM {
-                if self.fog[slot][(cy * GRID_DIM + cx) as usize] == 0 {
+        for cy in 0..self.grid.width() {
+            for cx in 0..self.grid.width() {
+                if self.fog[slot][(cy * self.grid.width() + cx) as usize] == 0 {
                     let dx = cx as i64 - scx as i64;
                     let dy = cy as i64 - scy as i64;
-                    cands.push((dx * dx + dy * dy, cy * GRID_DIM + cx));
+                    cands.push((dx * dx + dy * dy, cy * self.grid.width() + cx));
                 }
             }
         }
         cands.sort_unstable();
         for &(_, lin) in cands.iter().take(32) {
-            let (cx, cy) = (lin % GRID_DIM, lin / GRID_DIM);
+            let (cx, cy) = (lin % self.grid.width(), lin / self.grid.width());
             if self.grid.is_blocked(cx, cy) {
                 continue;
             }
@@ -8757,7 +8912,7 @@ impl Sim {
         if self.entities[idx].kind.domain() == Domain::Water {
             let from = (self.entities[idx].pos_x, self.entities[idx].pos_y);
             for (cx, cy) in build::rect_ring_cells(ax, ay, w, h) {
-                if cx >= GRID_DIM || cy >= GRID_DIM {
+                if cx >= self.grid.width() || cy >= self.grid.width() {
                     continue;
                 }
                 if self.grid.is_blocked_for(Domain::Water, cx, cy) {
@@ -8866,7 +9021,7 @@ impl Sim {
             // nothing (TRD-07).
             let (hx, hy) = (self.buildings[hbi].pos_x, self.buildings[hbi].pos_y);
             let (fx, fy) = (self.buildings[tbi].pos_x, self.buildings[tbi].pos_y);
-            let gold = econ::trade_gold_per_trip((hx, hy), (fx, fy), GRID_DIM);
+            let gold = econ::trade_gold_per_trip((hx, hy), (fx, fy), self.grid.width());
             let owner = self.entities[idx].owner;
             self.stockpile_mut(owner).add(ResourceKind::Gold, gold);
             let e = &mut self.entities[idx];
@@ -9206,7 +9361,7 @@ impl Sim {
             };
             let cells = b.footprint_cells();
             for &(cx, cy) in &cells {
-                if cx < GRID_DIM && cy < GRID_DIM {
+                if cx < self.grid.width() && cy < self.grid.width() {
                     self.grid.set_dynamic(cx, cy, blocked);
                 }
             }
@@ -9252,7 +9407,7 @@ impl Sim {
     ) -> bool {
         let family = kind.wall_family().expect("gate kind");
         for &(cx, cy) in &build::gate_span_cells(ax, ay, along_x) {
-            if cx >= GRID_DIM || cy >= GRID_DIM {
+            if cx >= self.grid.width() || cy >= self.grid.width() {
                 return false;
             }
             // Unexplored ground refuses placement (BLD-01,
@@ -9514,7 +9669,7 @@ impl Sim {
                             continue;
                         }
                         let (cx, cy) = (fx as i32 + dx, fy as i32 + dy);
-                        if cx < 0 || cy < 0 || cx >= GRID_DIM as i32 || cy >= GRID_DIM as i32 {
+                        if cx < 0 || cy < 0 || cx >= self.grid.width() as i32 || cy >= self.grid.width() as i32 {
                             continue;
                         }
                         let (cx, cy) = (cx as u32, cy as u32);
@@ -9635,7 +9790,7 @@ impl Sim {
                     continue;
                 }
                 let (cx, cy) = (tx as i32 + dx, ty as i32 + dy);
-                if cx < 0 || cy < 0 || cx >= GRID_DIM as i32 || cy >= GRID_DIM as i32 {
+                if cx < 0 || cy < 0 || cx >= self.grid.width() as i32 || cy >= self.grid.width() as i32 {
                     continue;
                 }
                 let (cx, cy) = (cx as u32, cy as u32);
@@ -9868,7 +10023,7 @@ impl Sim {
             } else {
                 (fp.w, fp.h)
             };
-            build::footprint_center(cell_x, cell_y, w, h)
+            build::footprint_center(self.grid.world_half(), cell_x, cell_y, w, h)
         };
         let building = Building {
             id,
@@ -9974,7 +10129,7 @@ impl Sim {
         for (cx, cy) in build::wall_line_cells(ax, ay, bx, by) {
             // A point strictly inside the segment's cell — the
             // same anchor convention the client's placement uses.
-            let (wx, wy) = build::footprint_center(cx, cy, 1, 1);
+            let (wx, wy) = build::footprint_center(self.grid.world_half(), cx, cy, 1, 1);
             match self.validate_build(entity, kind, wx, wy) {
                 BuildVerdict::Reject => {}
                 BuildVerdict::Resume(bid) => {
@@ -10055,7 +10210,7 @@ impl Sim {
         let (ax, ay) = self.grid.world_to_cell(clamp_pos(x0), clamp_pos(y0));
         let (bx, by) = self.grid.world_to_cell(clamp_pos(x1), clamp_pos(y1));
         for (cx, cy) in build::wall_line_cells(ax, ay, bx, by) {
-            let (wx, wy) = build::footprint_center(cx, cy, 1, 1);
+            let (wx, wy) = build::footprint_center(self.grid.world_half(), cx, cy, 1, 1);
             match self.validate_build(entity, kind, wx, wy) {
                 BuildVerdict::Resume(_) => return true,
                 BuildVerdict::Place(_, _) => {
@@ -10468,7 +10623,7 @@ impl Sim {
             return self.validate_build_fish_trap(idx, ax, ay);
         }
         // The whole footprint must be inside the grid.
-        if ax + fp.w > GRID_DIM || ay + fp.h > GRID_DIM {
+        if ax + fp.w > self.grid.width() || ay + fp.h > self.grid.width() {
             return BuildVerdict::Reject;
         }
         // Water W1 (BLD-14): a Shoreline kind (the Dock) must
@@ -10755,7 +10910,7 @@ impl Sim {
     /// on it but the ordering ship itself, the price, and a
     /// water-domain reach check to the site.
     fn validate_build_fish_trap(&self, idx: usize, ax: u32, ay: u32) -> BuildVerdict {
-        if ax >= GRID_DIM || ay >= GRID_DIM {
+        if ax >= self.grid.width() || ay >= self.grid.width() {
             return BuildVerdict::Reject;
         }
         // Unexplored ground refuses placement (BLD-01,
@@ -10952,7 +11107,7 @@ impl Sim {
     ) -> Option<(I16F16, I16F16)> {
         let from = (self.entities[idx].pos_x, self.entities[idx].pos_y);
         for &(cx, cy) in cells {
-            if cx >= GRID_DIM || cy >= GRID_DIM {
+            if cx >= self.grid.width() || cy >= self.grid.width() {
                 continue;
             }
             if self.grid.is_blocked(cx, cy) {
@@ -10991,7 +11146,7 @@ impl Sim {
                         continue;
                     }
                     let (x, y) = (from.0 as i32 + dx, from.1 as i32 + dy);
-                    if x < 0 || y < 0 || x >= GRID_DIM as i32 || y >= GRID_DIM as i32 {
+                    if x < 0 || y < 0 || x >= self.grid.width() as i32 || y >= self.grid.width() as i32 {
                         continue;
                     }
                     let (x, y) = (x as u32, y as u32);
@@ -11932,7 +12087,7 @@ impl Sim {
         let domain = kind.domain();
         let mut pos = None;
         for (cx, cy) in b.ring_cells() {
-            if cx >= GRID_DIM || cy >= GRID_DIM {
+            if cx >= self.grid.width() || cy >= self.grid.width() {
                 continue;
             }
             if !self.grid.is_blocked_for(domain, cx, cy) {
@@ -13669,6 +13824,21 @@ impl Sim {
         if !self.map_kind.is_default() {
             h.write_u8(0xC9);
             h.write_u8(self.map_kind.tag());
+        }
+        // MAP-02: the map size joins the hash only when
+        // non-default, behind marker 0xCC — grepped free in
+        // `hash_parts` at build time (taken: 0xAE, 0xB0–0xBE,
+        // 0xC1 relic, 0xC2 MOV-06 stamp, 0xC3 wonder, 0xC4
+        // teams, 0xC5 diplomacy, 0xC6 trap reseed, 0xC7/0xC8
+        // MOV-03 stamps, 0xC9 kind, 0xCA chase hold, 0xCB
+        // MOV-03 stamp, 0xD1 resignation, 0xF1 queue
+        // provenance) — right after the kind block, so a Tiny
+        // stream — the golden scenario included — stays
+        // byte-identical to the pre-MAP-02 stream, and two
+        // matches on different sizes can never silently agree.
+        if !self.map_size.is_default() {
+            h.write_u8(0xCC);
+            h.write_u8(self.map_size.tag());
         }
         // Teams T3a (NET-11): the diplomacy stance table joins
         // the hash only while a cell differs from its
