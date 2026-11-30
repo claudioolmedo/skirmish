@@ -566,6 +566,15 @@ export class WasmSim {
         return ret >>> 0;
     }
     /**
+     * The map size tag this match runs under (MAP-02):
+     * 0 = Tiny (120×120), 1 = Small (144×144).
+     * @returns {number}
+     */
+    map_size_tag() {
+        const ret = wasm.wasmsim_map_size_tag(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * The live trade prices as a flat array in canonical
      * commodity order, sell then buy per commodity:
      * [sell_food, buy_food, sell_wood, buy_wood, sell_stone,
@@ -759,6 +768,39 @@ export class WasmSim {
      */
     static new_match_victory_teams_kind(seed, mode_tag, time_limit_ticks, score_target, flags, teams, kind_tag) {
         const ret = wasm.wasmsim_new_match_victory_teams_kind(seed, mode_tag, time_limit_ticks, score_target, flags, teams, kind_tag);
+        return WasmSim.__wrap(ret);
+    }
+    /**
+     * Create a match under explicit victory settings, team
+     * settings, a map kind AND a map size (MAP-02):
+     * `new_match_victory_teams_kind` plus the size tag — 0 =
+     * Tiny, 1 = Small. An unknown tag falls back to Tiny (the
+     * `new_match` mode-tag discipline: a size this build does
+     * not carry cannot be generated). This is a NEW export
+     * rather than a widened `new_match_victory_teams_kind`,
+     * for the T1 reason: the old export keeps its exact
+     * meaning, and the client falls back to it when this one
+     * is absent (a stale wasm), losing the size pick exactly
+     * the way a stale wasm loses the kind pick, with netplay's
+     * construction-hash check refusing a mixed pair once a
+     * non-default size exists. Tag 0 builds a sim identical
+     * to `new_match_victory_teams_kind`'s: the size joins the
+     * hash only while non-default, so default streams — the
+     * golden included — do not move. No client calls this yet:
+     * the lobby still offers Tiny alone, and the size selector
+     * ships with the lobby picker (a later slice).
+     * @param {number} seed
+     * @param {number} mode_tag
+     * @param {number} time_limit_ticks
+     * @param {number} score_target
+     * @param {number} flags
+     * @param {number} teams
+     * @param {number} kind_tag
+     * @param {number} size_tag
+     * @returns {WasmSim}
+     */
+    static new_match_victory_teams_kind_size(seed, mode_tag, time_limit_ticks, score_target, flags, teams, kind_tag, size_tag) {
+        const ret = wasm.wasmsim_new_match_victory_teams_kind_size(seed, mode_tag, time_limit_ticks, score_target, flags, teams, kind_tag, size_tag);
         return WasmSim.__wrap(ret);
     }
     /**
@@ -3109,6 +3151,10 @@ export class WasmSim {
     }
     /**
      * World half-extent in world units: the world spans [-half, half).
+     * MAP-02: derived from the grid's own size (240 on Tiny, 288 on
+     * Small) — the client reads this from the ABI together with
+     * `grid_width`/`grid_height`, so a larger map renders
+     * end-to-end with no client change.
      * @returns {number}
      */
     world_half() {

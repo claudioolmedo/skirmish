@@ -303,6 +303,11 @@ export class WasmSim {
      */
     map_kind_tag(): number;
     /**
+     * The map size tag this match runs under (MAP-02):
+     * 0 = Tiny (120×120), 1 = Small (144×144).
+     */
+    map_size_tag(): number;
+    /**
      * The live trade prices as a flat array in canonical
      * commodity order, sell then buy per commodity:
      * [sell_food, buy_food, sell_wood, buy_wood, sell_stone,
@@ -419,6 +424,27 @@ export class WasmSim {
      * selector ships with the first real second kind (C1).
      */
     static new_match_victory_teams_kind(seed: number, mode_tag: number, time_limit_ticks: number, score_target: number, flags: number, teams: number, kind_tag: number): WasmSim;
+    /**
+     * Create a match under explicit victory settings, team
+     * settings, a map kind AND a map size (MAP-02):
+     * `new_match_victory_teams_kind` plus the size tag — 0 =
+     * Tiny, 1 = Small. An unknown tag falls back to Tiny (the
+     * `new_match` mode-tag discipline: a size this build does
+     * not carry cannot be generated). This is a NEW export
+     * rather than a widened `new_match_victory_teams_kind`,
+     * for the T1 reason: the old export keeps its exact
+     * meaning, and the client falls back to it when this one
+     * is absent (a stale wasm), losing the size pick exactly
+     * the way a stale wasm loses the kind pick, with netplay's
+     * construction-hash check refusing a mixed pair once a
+     * non-default size exists. Tag 0 builds a sim identical
+     * to `new_match_victory_teams_kind`'s: the size joins the
+     * hash only while non-default, so default streams — the
+     * golden included — do not move. No client calls this yet:
+     * the lobby still offers Tiny alone, and the size selector
+     * ships with the lobby picker (a later slice).
+     */
+    static new_match_victory_teams_kind_size(seed: number, mode_tag: number, time_limit_ticks: number, score_target: number, flags: number, teams: number, kind_tag: number, size_tag: number): WasmSim;
     /**
      * Resource nodes as a flat array: five values per node —
      * `[id, x, y, kind, amount_left]` — in node id order. `kind` tags:
@@ -1617,6 +1643,10 @@ export class WasmSim {
     wood(): number;
     /**
      * World half-extent in world units: the world spans [-half, half).
+     * MAP-02: derived from the grid's own size (240 on Tiny, 288 on
+     * Small) — the client reads this from the ABI together with
+     * `grid_width`/`grid_height`, so a larger map renders
+     * end-to-end with no client change.
      */
     world_half(): number;
 }
@@ -1670,6 +1700,7 @@ export interface InitOutput {
     readonly wasmsim_koth_ticks_left: (a: number) => number;
     readonly wasmsim_load_game: (a: number, b: number) => number;
     readonly wasmsim_map_kind_tag: (a: number) => number;
+    readonly wasmsim_map_size_tag: (a: number) => number;
     readonly wasmsim_market_prices: (a: number) => [number, number];
     readonly wasmsim_market_rates: (a: number) => [number, number];
     readonly wasmsim_match_state: (a: number) => number;
@@ -1682,6 +1713,7 @@ export interface InitOutput {
     readonly wasmsim_new_match_victory: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly wasmsim_new_match_victory_teams: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmsim_new_match_victory_teams_kind: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly wasmsim_new_match_victory_teams_kind_size: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly wasmsim_nodes: (a: number) => [number, number];
     readonly wasmsim_obstacles: (a: number) => [number, number];
     readonly wasmsim_population: (a: number) => number;
