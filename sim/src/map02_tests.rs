@@ -1,11 +1,12 @@
 //! MAP-02 tests (map sizes): Tiny stays byte-identical, Small
-//! (144×144) generates, validates and plays — the first slice of
-//! the larger-sizes front. The per-start package is the same on
-//! every size (DE deals the same start package); what scales is
-//! the canvas (dimensions, start separation, elevation budget,
-//! neutral-forest count by area) and the victory countdown,
-//! which reads the size's row of VIC-02's table (200 years on
-//! Tiny and on Small alike — 60,000 ticks).
+//! (144×144) and Medium (168×168) generate, validate and play —
+//! the first two slices of the larger-sizes front. The per-start
+//! package is the same on every size (DE deals the same start
+//! package); what scales is the canvas (dimensions, start
+//! separation, elevation budget, neutral-forest count by area)
+//! and the victory countdown, which reads the size's row of
+//! VIC-02's table (200 years on Tiny, Small and Medium alike —
+//! 60,000 ticks).
 
 use crate::build::{Building, BuildingKind};
 use crate::econ::NodeKind;
@@ -108,23 +109,98 @@ fn small_world_deterministic() {
 }
 
 #[test]
+fn medium_world_is_168_and_validates() {
+    for seed in [42u64, 1, 7] {
+        let m = generate_for_sized(MapKind::Arabia, MapSize::Medium, seed);
+        assert_eq!((m.grid.width(), m.grid.height()), (168, 168));
+        assert!(validate(&m), "Medium map must validate (seed {seed})");
+        assert_eq!(m.relics.len(), 5, "five relics on every 2-player size");
+        // The per-start package is identical on every size.
+        for pkg in &m.starts {
+            assert_eq!(count_kind(&pkg.nodes, NodeKind::BerryBush), 6);
+            assert_eq!(count_kind(&pkg.nodes, NodeKind::GoldMine), 15);
+            assert_eq!(count_kind(&pkg.nodes, NodeKind::StoneMine), 9);
+            // Trees: 3 stragglers + main woodline (≥22 by the
+            // generator's own floor) + second woodline (≥9).
+            assert!(count_kind(&pkg.nodes, NodeKind::Tree) >= 34);
+            assert_eq!(count_animal(&pkg.animals, EntityKind::Sheep), 8);
+            assert_eq!(count_animal(&pkg.animals, EntityKind::Boar), 2);
+            assert_eq!(count_animal(&pkg.animals, EntityKind::Deer), 6);
+            assert_eq!(count_animal(&pkg.animals, EntityKind::Wolf), 3);
+        }
+        // Start B is start A's exact 180° mirror (counts and
+        // distances), and the relic race is exactly fair.
+        let (a, b) = (&m.starts[0], &m.starts[1]);
+        let mirror = |x: u32, y: u32| (167 - x, 167 - y);
+        for &(kind, x, y) in &a.nodes {
+            assert!(b.nodes.contains(&(kind, mirror(x, y).0, mirror(x, y).1)));
+        }
+        for &(kind, x, y) in &a.animals {
+            assert!(b.animals.contains(&(kind, mirror(x, y).0, mirror(x, y).1)));
+        }
+        let mut da: Vec<u32> = m
+            .relics
+            .iter()
+            .map(|&(x, y)| cheb(x, y, a.tc_cell.0, a.tc_cell.1))
+            .collect();
+        let mut db: Vec<u32> = m
+            .relics
+            .iter()
+            .map(|&(x, y)| cheb(x, y, b.tc_cell.0, b.tc_cell.1))
+            .collect();
+        da.sort_unstable();
+        db.sort_unstable();
+        assert_eq!(da, db, "relic distance multisets must match");
+        // Start separation grows with the map: the Town Centers
+        // sit in the scaled west-half band, not the Tiny one.
+        // Medium: (25 + below(28), 42 + below(84)).
+        let (tx, ty) = a.tc_cell;
+        assert!((25..53).contains(&tx), "TC x in the scaled band, got {tx}");
+        assert!((42..126).contains(&ty), "TC y in the scaled band, got {ty}");
+        // Two neutral forests on Medium (168²/120² = 1.96 → 2);
+        // the count itself is pinned by `neutral_forest_count`
+        // in mapgen's own tests — here the dressing must exist
+        // and be trees (or pond fish) only.
+        assert!(!m.neutral_nodes.is_empty());
+        assert!(m
+            .neutral_nodes
+            .iter()
+            .all(|&(k, _, _)| k == NodeKind::Tree || k.is_fish()));
+    }
+}
+
+#[test]
+fn medium_world_deterministic() {
+    let a = generate_for_sized(MapKind::Arabia, MapSize::Medium, 42);
+    let b = generate_for_sized(MapKind::Arabia, MapSize::Medium, 42);
+    assert_eq!(a, b, "same seed must produce a byte-identical Medium map");
+    let c = generate_for_sized(MapKind::Arabia, MapSize::Medium, 43);
+    assert_ne!(a, c, "different seeds must produce different Medium maps");
+}
+
+#[test]
 fn victory_duration_lookup() {
-    // VIC-02's table: Tiny 200 years, Small 200 years (the
-    // pre-107882 prose rule); 1 year = 300 ticks.
+    // VIC-02's table: Tiny 200 years, Small 200 years, Medium
+    // 200 years (the pre-107882 prose rule); 1 year = 300 ticks.
     assert_eq!(MapSize::Tiny.victory_years(), 200);
     assert_eq!(MapSize::Small.victory_years(), 200);
+    assert_eq!(MapSize::Medium.victory_years(), 200);
     assert_eq!(MapSize::Tiny.victory_duration_ticks(), 60_000);
     assert_eq!(MapSize::Small.victory_duration_ticks(), 60_000);
+    assert_eq!(MapSize::Medium.victory_duration_ticks(), 60_000);
     assert_eq!(MapSize::Tiny.tag(), 0);
     assert_eq!(MapSize::Small.tag(), 1);
+    assert_eq!(MapSize::Medium.tag(), 2);
     assert_eq!(MapSize::from_tag(0), Some(MapSize::Tiny));
     assert_eq!(MapSize::from_tag(1), Some(MapSize::Small));
-    assert_eq!(MapSize::from_tag(2), None);
+    assert_eq!(MapSize::from_tag(2), Some(MapSize::Medium));
+    assert_eq!(MapSize::from_tag(3), None);
     assert_eq!(MapSize::from_tiles(120), Some(MapSize::Tiny));
     assert_eq!(MapSize::from_tiles(144), Some(MapSize::Small));
-    assert_eq!(MapSize::from_tiles(168), None);
+    assert_eq!(MapSize::from_tiles(168), Some(MapSize::Medium));
     assert!(MapSize::Tiny.is_default());
     assert!(!MapSize::Small.is_default());
+    assert!(!MapSize::Medium.is_default());
 }
 
 #[test]
@@ -137,6 +213,14 @@ fn small_match_reports_its_size_and_grid() {
     assert_eq!(tiny.map_size(), MapSize::Tiny);
     assert_eq!((tiny.grid().width(), tiny.grid().height()), (120, 120));
     assert_eq!(tiny.grid().world_half(), I16F16::from_num(240));
+}
+
+#[test]
+fn medium_match_reports_its_size_and_grid() {
+    let medium = Sim::new_match_sized(42, MatchMode::TwoPlayer, MapSize::Medium);
+    assert_eq!(medium.map_size(), MapSize::Medium);
+    assert_eq!((medium.grid().width(), medium.grid().height()), (168, 168));
+    assert_eq!(medium.grid().world_half(), I16F16::from_num(336));
 }
 
 #[test]
@@ -161,6 +245,20 @@ fn small_save_round_trips() {
     let tiny_restored = Sim::load_game(&tiny_bytes).expect("a Tiny save must load");
     assert_eq!(tiny_restored.map_size(), MapSize::Tiny);
     assert_eq!(tiny_restored.state_hash(), tiny_hash);
+}
+
+#[test]
+fn medium_save_round_trips() {
+    let mut sim = Sim::new_match_sized(42, MatchMode::TwoPlayer, MapSize::Medium);
+    for _ in 0..120 {
+        sim.tick();
+    }
+    let hash = sim.state_hash();
+    let bytes = sim.save_game();
+    let restored = Sim::load_game(&bytes).expect("a Medium save must load");
+    assert_eq!(restored.map_size(), MapSize::Medium);
+    assert_eq!((restored.grid().width(), restored.grid().height()), (168, 168));
+    assert_eq!(restored.state_hash(), hash, "hash must survive the round trip");
 }
 
 // --- Small relic-countdown fixture (VIC-03 on a Small map) ---
@@ -292,6 +390,40 @@ fn small_relic_countdown_runs_the_size_duration() {
         sim.relic_countdown(),
         Some((OWNER_PLAYER, RELIC_VICTORY_DURATION_TICKS - 1)),
         "one tick of hold leaves duration-1 on Small"
+    );
+    settle(&mut sim, RELIC_VICTORY_DURATION_TICKS - 1);
+    assert_eq!(sim.match_state(), MatchState::Victory);
+}
+
+fn medium_relic_match(seed: u64) -> Sim {
+    Sim::with_settings_teams_kind_size(
+        seed,
+        MatchMode::TwoPlayer,
+        relic_settings(),
+        TeamSettings::default(),
+        MapKind::Arabia,
+        MapSize::Medium,
+    )
+}
+
+#[test]
+fn medium_relic_countdown_runs_the_size_duration() {
+    // On a Medium map the all-relics hold counts down from the
+    // size's 200 years (60,000 ticks) through the size lookup —
+    // the live path, not the Tiny constant — and expires into
+    // the holder's win.
+    let mut sim = medium_relic_match(42);
+    assert_eq!(sim.map_size(), MapSize::Medium);
+    let monastery = add_monastery(&mut sim, OWNER_PLAYER, 500);
+    for relic in relic_ids(&sim) {
+        give_garrison(&mut sim, monastery, relic);
+    }
+    assert_eq!(sim.relic_countdown(), None);
+    settle(&mut sim, 1);
+    assert_eq!(
+        sim.relic_countdown(),
+        Some((OWNER_PLAYER, RELIC_VICTORY_DURATION_TICKS - 1)),
+        "one tick of hold leaves duration-1 on Medium"
     );
     settle(&mut sim, RELIC_VICTORY_DURATION_TICKS - 1);
     assert_eq!(sim.match_state(), MatchState::Victory);

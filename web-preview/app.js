@@ -77,6 +77,7 @@ import {
   roomCodeForRegion, makeMigrateNonce,
   normalizeTeams, packTeams, teamsIsDefault,
   packTeamsWithLock, normalizeTeamsUnlocked,
+  normalizeMapSize, mapSizeIsDefault, mapSizeLabel,
 } from './play/netplay.js';
 import {
   cleanDisplayName, readStoredName, writeStoredName, displayName,
@@ -1261,10 +1262,22 @@ function victoryFlags(v) {
 /// the team pick the same way it loses victory settings — and a
 /// mixed pair (one stale, one current) is refused by the same
 /// construction-hash check, since non-default teams are hashed.
-function buildMatchSim(seed, modeTag, victory, teams, teamsUnlocked = false) {
+function buildMatchSim(seed, modeTag, victory, teams, teamsUnlocked = false, mapSize = 0) {
   const v = normalizeVictory(victory);
   const t = normalizeTeams(teams);
   const u = normalizeTeamsUnlocked(teamsUnlocked);
+  const s = normalizeMapSize(mapSize);
+  // MAP-02: a non-default size rides the sized export (kind 0 =
+  // Arabia, the only kind today); a stale wasm without that
+  // export falls through to the victory/teams paths below,
+  // losing the size pick exactly the way a stale wasm loses
+  // the kind pick — and netplay's construction-hash check
+  // refuses a mixed pair, as designed. Tag 0 builds a sim
+  // identical to new_match_victory_teams_kind's, so the default
+  // path below stays the Tiny game exactly as before.
+  if (s !== 0 && typeof WasmSim.new_match_victory_teams_kind_size === 'function') {
+    return WasmSim.new_match_victory_teams_kind_size(seed, modeTag, v.timeLimitTicks, v.scoreTarget, victoryFlags(v), packTeamsWithLock(t, u), 0, s);
+  }
   // Teams T3b: unlocked teams is non-default state even with the
   // default team ids (T3a's is_default includes the lock), so an
   // unlocked match must take the teams export too — its packed
@@ -1381,6 +1394,25 @@ function teamMeta(t, unlocked = false) {
   return u
     ? { teams: [...normalizeTeams(t)], teamsUnlocked: true }
     : { teams: [...normalizeTeams(t)] };
+}
+
+// --- MAP-02: map size ----------------------------------------------------
+// The size tag the current sim was built with (0 = Tiny, the
+// default; 1 = Small, 2 = Medium). Like the victory settings and
+// the team assignment it is part of the match definition from
+// tick 0: it enters through the sim constructor
+// (WasmSim.new_match_victory_teams_kind_size), never changes
+// mid-match, and rides the 'start' handshake, the resync and the
+// replay meta beside them, so both peers build the identical
+// sim. The ONLY surface is the Lobby create panel's picker;
+// solo vs-AI gets no size surface and always builds Tiny.
+let matchMapSize = 0;
+/// The replay-meta fragment: Tiny recordings stay exactly the
+/// pre-MAP-02 shape; anything else carries its size tag.
+function sizeMeta(mapSize) {
+  const s = normalizeMapSize(mapSize);
+  if (mapSizeIsDefault(s)) return {};
+  return { mapSize: s };
 }
 
 // --- M8: lockstep multiplayer -------------------------------------------
@@ -3251,6 +3283,17 @@ function refreshWorldLayers() {
   GH = sim.grid_height();
   CS = sim.cell_size();
   HALF = sim.world_half();
+  // MAP-02: the minimap geometry is a function of the world's
+  // half-size, so it is rebuilt here with every match — the
+  // load-time probe builds it for Tiny only, and a sized match
+  // would otherwise plot its world through the Tiny scale and
+  // map minimap clicks to the wrong world points. (Tiny rebuilds
+  // identically, so the default game is untouched.)
+  if (minimapCanvas && minimapCanvas.width > 0 && minimapCanvas.height > 0) {
+    mmGeom = createMinimap({
+      worldHalf: HALF, width: minimapCanvas.width, height: minimapCanvas.height,
+    });
+  }
   TERRAIN = sim.terrain();
   HEIGHTS = sim.heights();
   OBST = sim.obstacles();
@@ -5395,6 +5438,10 @@ function resetSim(mode = matchMode) {
   // Teams T1: local matches have no team surface — they always
   // build under the default distinct teams.
   matchTeams = [...TEAMS_DEFAULT];
+  // MAP-02: local matches have no size surface either — they
+  // always build Tiny. (Without this, a solo match started
+  // after an AI-room match would inherit that room's size.)
+  matchMapSize = 0;
   // Teams T3b: local matches DO get the lock's surface — the
   // pause menu's unlocked toggle (chosenTeamsUnlocked, applied
   // on Restart like the victory pick) decides whether the
@@ -5407,7 +5454,7 @@ function resetSim(mode = matchMode) {
   matchTeamsUnlocked = mode === 'sandbox' ? false : chosenTeamsUnlocked;
   sim = mode === 'sandbox'
     ? new WasmSim(seed)
-    : buildMatchSim(seed, MODE_TAG[mode], matchVictory, matchTeams, matchTeamsUnlocked);
+    : buildMatchSim(seed, MODE_TAG[mode], matchVictory, matchTeams, matchTeamsUnlocked, matchMapSize);
   // M8: every local match records its command stream — the end
   // overlay (and the pause menu) can download it as a replay.
   // SIM-11: a fresh local match takes the pause menu's chosen speed.
@@ -5416,6 +5463,7 @@ function resetSim(mode = matchMode) {
     seed, modeTag: MODE_TAG[mode], seats: [0], view: 0, speed: matchSpeed,
     ...victoryMeta(matchVictory),
     ...teamMeta(matchTeams, matchTeamsUnlocked),
+    ...sizeMeta(matchMapSize), // MAP-02
   });
   seenBuildings.clear(); // M7: last-known enemy buildings are per-match
   resetScoreHistory(); // INF-11: timeline + revealed-map flag are per-match
@@ -5934,9 +5982,12 @@ function ensureGameLoaded(onStep) {
       // the same await.
       await Promise.all([whenBuildingArtSettled(), whenNodeArtSettled(),
         whenAnimalArtSettled(), whenUnitArtSettled(), whenDirArtSettled()]);
-      // The world constants are the same for every match (fixed
-      // world size); read them off a throwaway probe sim so no
-      // match code ever runs before they exist.
+      // The world constants are the load-time defaults (Tiny);
+      // read them off a throwaway probe sim so no match code
+      // ever runs before they exist. refreshWorldLayers re-reads
+      // them — and rebuilds the minimap geometry — from the real
+      // sim the moment a match is adopted, so a sized match
+      // plays at its own dimensions (MAP-02).
       const probe = new WasmSim(1);
       HALF = probe.world_half();
       GW = probe.grid_width();
@@ -6229,13 +6280,17 @@ async function hostStartMatch() {
   // Teams T3b: the host's unlocked-teams toggle rides the same
   // handshake the same way (junk/absent = locked).
   matchTeamsUnlocked = normalizeTeamsUnlocked(net.teamsUnlocked);
-  net.pendingSim = buildMatchSim(net.seed, MODE_TAG.online, matchVictory, matchTeams, matchTeamsUnlocked);
+  // MAP-02: the host's map-size pick rides the same handshake
+  // the same way (junk/absent = Tiny).
+  matchMapSize = normalizeMapSize(net.mapSize);
+  net.pendingSim = buildMatchSim(net.seed, MODE_TAG.online, matchVictory, matchTeams, matchTeamsUnlocked, matchMapSize);
   net.client.send({
     type: 'start', seed: net.seed, hash0: net.pendingSim.state_hash(),
     speed: isGameSpeed(net.speed) ? net.speed : GAME_SPEED, // SIM-11: the host's setting paces both clients
     victory: { ...matchVictory }, // Package C: the host's victory settings
     teams: [...matchTeams], // Teams T1: the host's team assignment
     teamsUnlocked: matchTeamsUnlocked, // Teams T3b: the lock posture
+    mapSize: matchMapSize, // MAP-02: the host's map-size pick
   });
   // The host's own build IS its verification — it is loaded.
   markSelfLoaded();
@@ -6274,7 +6329,12 @@ async function guestHandleStart(msg) {
   // normalizes to locked, never to an accidental unlock).
   net.teamsUnlocked = normalizeTeamsUnlocked(msg.teamsUnlocked);
   matchTeamsUnlocked = net.teamsUnlocked;
-  const candidate = buildMatchSim(msg.seed, MODE_TAG.online, matchVictory, matchTeams, matchTeamsUnlocked);
+  // MAP-02: build under the host's map-size pick the same way
+  // (an older host sends none — Tiny stands, and junk
+  // normalizes to Tiny, never to an accidental larger map).
+  net.mapSize = normalizeMapSize(msg.mapSize);
+  matchMapSize = net.mapSize;
+  const candidate = buildMatchSim(msg.seed, MODE_TAG.online, matchVictory, matchTeams, matchTeamsUnlocked, matchMapSize);
   if (candidate.state_hash() !== msg.hash0) {
     // Same seed, different construction hash: the two builds
     // disagree — lockstep would desync on turn 0. That is a
@@ -6328,7 +6388,10 @@ async function hostStartAiMatch() {
   // the room's unlocked toggle is a human-guest-seat surface,
   // like the team pick beside it.
   matchTeamsUnlocked = false;
-  net.pendingSim = buildMatchSim(net.seed, MODE_TAG[mode], matchVictory, matchTeams, matchTeamsUnlocked);
+  // MAP-02: an AI-room match DOES take the host's map-size pick
+  // — the size is a property of the map, not of the guest seat.
+  matchMapSize = normalizeMapSize(net.mapSize);
+  net.pendingSim = buildMatchSim(net.seed, MODE_TAG[mode], matchVictory, matchTeams, matchTeamsUnlocked, matchMapSize);
   // The host's own build is its verification — and the AI seat
   // counts as loaded the moment that build verifies: there is
   // no second load to wait for.
@@ -6352,7 +6415,7 @@ function beginAiMatch(mode) {
   // a peer dropping out of the loading phase.
   net.phase = 'ended';
   teardownNet(); // clears the load timer, closes the room socket
-  aiRoom = { mode, seed, speed, victory: { ...matchVictory }, teams: [...matchTeams], teamsUnlocked: matchTeamsUnlocked };
+  aiRoom = { mode, seed, speed, victory: { ...matchVictory }, teams: [...matchTeams], teamsUnlocked: matchTeamsUnlocked, mapSize: matchMapSize };
   adoptAiMatch(candidate, mode, seed);
 }
 
@@ -6371,6 +6434,7 @@ function adoptAiMatch(candidate, mode, seed) {
     seed, modeTag: MODE_TAG[mode], seats: [0], view: 0, speed: matchSpeed,
     ...victoryMeta(matchVictory),
     ...teamMeta(matchTeams, matchTeamsUnlocked),
+    ...sizeMeta(matchMapSize), // MAP-02
   });
   setInMatch(true); // the match begins: the game appears
   setPaused(false);
@@ -6387,7 +6451,8 @@ function restartAiMatch() {
   matchVictory = normalizeVictory(aiRoom.victory);
   matchTeams = normalizeTeams(aiRoom.teams);
   matchTeamsUnlocked = normalizeTeamsUnlocked(aiRoom.teamsUnlocked);
-  adoptAiMatch(buildMatchSim(seed, MODE_TAG[mode], matchVictory, matchTeams, matchTeamsUnlocked), mode, seed);
+  matchMapSize = normalizeMapSize(aiRoom.mapSize);
+  adoptAiMatch(buildMatchSim(seed, MODE_TAG[mode], matchVictory, matchTeams, matchTeamsUnlocked, matchMapSize), mode, seed);
 }
 
 function beginOnlineMatch() {
@@ -6405,6 +6470,7 @@ function beginOnlineMatch() {
     speed: isGameSpeed(net.speed) ? net.speed : GAME_SPEED, // SIM-11
     ...victoryMeta(matchVictory), // Package C
     ...teamMeta(matchTeams, matchTeamsUnlocked), // Teams T1 + T3b
+    ...sizeMeta(matchMapSize), // MAP-02
   });
   net.session = makeNetSession();
   net.phase = 'playing';
@@ -6543,6 +6609,8 @@ function renderRoom() {
       victory: victoryLabel(net.victory), // Package C
       teamPick: teamPickForTeams(net.teams), // Teams T1
       teamsUnlocked: normalizeTeamsUnlocked(net.teamsUnlocked), // Teams T3b
+      mapSize: normalizeMapSize(net.mapSize), // MAP-02
+      mapSizeLabel: mapSizeLabel(net.mapSize), // MAP-02
     }, roomConfigStrings());
   }
   // Auto-server: the room's server line — the region the room
@@ -6896,7 +6964,13 @@ async function rejoinFromResync(msg) {
   // table's hash bytes differ by construction).
   net.teamsUnlocked = normalizeTeamsUnlocked(msg.teamsUnlocked);
   matchTeamsUnlocked = net.teamsUnlocked;
-  const fresh = buildMatchSim(msg.seed, MODE_TAG.online, matchVictory, matchTeams, matchTeamsUnlocked);
+  // MAP-02: the rebuild must equally run under the match's map
+  // size (the resync carries it) or a sized match would rebuild
+  // as Tiny and desync the same way (the grid dimensions differ
+  // by construction).
+  net.mapSize = normalizeMapSize(msg.mapSize);
+  matchMapSize = net.mapSize;
+  const fresh = buildMatchSim(msg.seed, MODE_TAG.online, matchVictory, matchTeams, matchTeamsUnlocked, matchMapSize);
   adoptSim(fresh, owner);
   const byTick = new Map();
   for (const e of msg.events || []) byTick.set(e.tick, e);
@@ -6916,6 +6990,7 @@ async function rejoinFromResync(msg) {
     speed: isGameSpeed(net.speed) ? net.speed : GAME_SPEED,
     ...victoryMeta(matchVictory), // Package C
     ...teamMeta(matchTeams, matchTeamsUnlocked), // Teams T1 + T3b
+    ...sizeMeta(matchMapSize), // MAP-02
   });
   net.recorder.seed(msg.events || []);
   net.session = makeNetSession();
@@ -6935,6 +7010,7 @@ function sendHello() {
       victory: { ...matchVictory },
       teams: [...matchTeams],
       teamsUnlocked: matchTeamsUnlocked,
+      mapSize: matchMapSize, // MAP-02: the match's map size
     } : {}),
     ...(net.role === 'guest' && net.migrateNonce
       ? { nonce: net.migrateNonce } : {}),
@@ -6960,6 +7036,7 @@ function sendResync() {
     victory: { ...matchVictory }, // Package C: the match's settings, for the rebuild
     teams: [...matchTeams], // Teams T1: the match's team assignment, for the rebuild
     teamsUnlocked: matchTeamsUnlocked, // Teams T3b: the match's lock posture, for the rebuild
+    mapSize: matchMapSize, // MAP-02: the match's map size, for the rebuild
   });
 }
 
@@ -7245,6 +7322,11 @@ function onNetMessage(msg) {
       if (net.role === 'guest' && msg.teamsUnlocked !== undefined) {
         net.teamsUnlocked = normalizeTeamsUnlocked(msg.teamsUnlocked);
       }
+      // MAP-02: the host's advertised map size, the same
+      // display-only adoption (the room summary names it).
+      if (net.role === 'guest' && msg.mapSize !== undefined) {
+        net.mapSize = normalizeMapSize(msg.mapSize);
+      }
       // M12: a sealed guest seat (AI / Closed) admits no human —
       // a late hello on a stale link is told the room is full,
       // exactly like a third opener of a two-human room.
@@ -7257,7 +7339,7 @@ function onNetMessage(msg) {
         net.helloReplied = true;
         net.client.send({
           type: 'hello', v: 1, role: net.role, name: myName(),
-          ...(net.role === 'host' ? { victory: { ...normalizeVictory(net.victory) }, teams: [...normalizeTeams(net.teams)], teamsUnlocked: normalizeTeamsUnlocked(net.teamsUnlocked) } : {}),
+          ...(net.role === 'host' ? { victory: { ...normalizeVictory(net.victory) }, teams: [...normalizeTeams(net.teams)], teamsUnlocked: normalizeTeamsUnlocked(net.teamsUnlocked), mapSize: normalizeMapSize(net.mapSize) } : {}),
           ...(net.role === 'guest' && net.migrateNonce ? { nonce: net.migrateNonce } : {}),
         });
       }
@@ -7706,7 +7788,7 @@ function connectToRoom() {
       // the 'start' handshake). Older clients ignore the field.
       client.send({
         type: 'hello', v: 1, role: net.role, name: myName(),
-        ...(net.role === 'host' ? { victory: { ...normalizeVictory(net.victory) }, teams: [...normalizeTeams(net.teams)], teamsUnlocked: normalizeTeamsUnlocked(net.teamsUnlocked) } : {}),
+        ...(net.role === 'host' ? { victory: { ...normalizeVictory(net.victory) }, teams: [...normalizeTeams(net.teams)], teamsUnlocked: normalizeTeamsUnlocked(net.teamsUnlocked), mapSize: normalizeMapSize(net.mapSize) } : {}),
         // Auto-server: a migrated guest presents the one-time
         // nonce in its hello (the host admits it like pw-ok).
         ...(net.role === 'guest' && net.migrateNonce ? { nonce: net.migrateNonce } : {}),
@@ -7812,6 +7894,7 @@ function openLobby(join) {
     selectedRegion: null,
     guestSlot: 'open', // M12: the second seat — Open / AI / Closed
     speed: GAME_SPEED, // SIM-11: the match speed (host's Create Lobby pick)
+    mapSize: 0, // MAP-02: the map-size tag (host's Create Lobby pick; the guest adopts the host's)
     victory: { ...VICTORY_DEFAULT }, // Package C: the victory settings (host's Create Lobby pick; the guest adopts the host's)
     teams: [...TEAMS_DEFAULT], // Teams T1: the team assignment (host's room team pick; the guest adopts the host's)
     teamsUnlocked: false, // Teams T3b: the lock posture (host's create/room toggle; the guest adopts the host's)
@@ -7994,6 +8077,11 @@ function createGame() {
   // SIM-11: the host's game-speed pick from the same settings box.
   const speedPick = netUi.createSpeed ? Number(netUi.createSpeed.value) : GAME_SPEED;
   net.speed = isGameSpeed(speedPick) ? speedPick : GAME_SPEED;
+  // MAP-02: the host's map-size pick from the same settings box
+  // (Tiny default — an untouched picker changes nothing); it
+  // rides the 'start' handshake to the guest, like the speed.
+  net.mapSize = normalizeMapSize(
+    netUi.createMapSize ? Number(netUi.createMapSize.value) : 0);
   // Package C: the host's victory pick from the same settings
   // box — it rides the 'start' handshake to the guest.
   net.victory = victoryFromPick(
@@ -8281,9 +8369,13 @@ async function startPlayback(rec) {
   // the same way; older recordings have none and replay as the
   // locked matches they were (junk → locked).
   matchTeamsUnlocked = normalizeTeamsUnlocked(rec.teamsUnlocked);
+  // MAP-02: a recording made on a sized map carries its size
+  // tag the same way; older recordings have none and replay as
+  // the Tiny matches they were (junk → Tiny).
+  matchMapSize = normalizeMapSize(rec.mapSize);
   sim = rec.modeTag === 0
     ? new WasmSim(rec.seed)
-    : buildMatchSim(rec.seed, rec.modeTag, matchVictory, matchTeams, matchTeamsUnlocked);
+    : buildMatchSim(rec.seed, rec.modeTag, matchVictory, matchTeams, matchTeamsUnlocked, matchMapSize);
   playback = {
     rec, events, idx: 0, owners,
     view: typeof rec.view === 'number' ? rec.view : owners[0],
@@ -8736,6 +8828,7 @@ function applyStaticStrings() {
   setText('settings-title', 'set.title');
   setText('set-map-name', 'set.map');
   setText('set-map-value', 'map.arabia');
+  setText('set-map-size-name', 'set.mapSize');
   setText('set-victory-name', 'set.victory');
   setOptions('create-victory', {
     conquest: 'victory.conquest', regicide: 'victory.regicide', sudden: 'victory.sudden',
@@ -9206,6 +9299,7 @@ async function main() {
     pwSetRow: document.getElementById('pw-set-row'),
     createGuestSlot: document.getElementById('create-guest-slot'),
     createSpeed: document.getElementById('create-speed'),
+    createMapSize: document.getElementById('create-map-size'),
     createVictory: document.getElementById('create-victory'),
     createVictoryTime: document.getElementById('create-victory-time'),
     createVictoryScore: document.getElementById('create-victory-score'),

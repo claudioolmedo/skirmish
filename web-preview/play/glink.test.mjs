@@ -148,7 +148,10 @@ test('guest-first: a guest waiting in the room pairs when the host arrives', () 
   // late host (and vice versa) without either re-sending.
   const helloAt = appJs.indexOf("case 'hello': {");
   assert.ok(helloAt >= 0, 'the hello case exists');
-  const hello = appJs.slice(helloAt, helloAt + 3400);
+  // Window covers the case through the presence assignment
+  // (MAP-02's display-only size adoption sits above it with the
+  // other host-advertised settings).
+  const hello = appJs.slice(helloAt, helloAt + 3800);
   assert.ok(hello.includes('if (!net.helloReplied)'),
     'the reply is gated on not having replied yet');
   const replyAt = hello.indexOf('if (!net.helloReplied)');

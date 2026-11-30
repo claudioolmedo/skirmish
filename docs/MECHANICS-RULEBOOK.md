@@ -178,12 +178,25 @@ alike — 60,000 ticks). The Tiny stream is byte-identical (the
 golden hash is unchanged; the size joins the hash only while
 non-default) and saves round-trip through the stored grid
 dimensions. No lobby size picker yet (a later slice): the size
-is selected by the sim/API parameter only. · *Status:* **DIFFERS**
-(Tiny + Small exist; Medium 168, Large 200, Huge 240, Gigantic
-300, Ludicrous 480 and their scaling still wait — and the exact
-RMS neutral-object counts per size are not in any public table,
-so further count scaling stays a proposal until a size's counts
-are documented).
+is selected by the sim/API parameter only. Extended (MAP-02
+second slice, 2026-11-30): Medium (168×168, DE's 4-player size,
+tag 2) exists the same way — world half 336, start band
+(25 + below(28), 42 + below(84)), elevation budget 3,528 tiles,
+two neutral forests (168²/120² = 1.96 → 2), countdown still
+200 years (60,000 ticks, the pre-107882 prose rule covers tiny,
+small and medium alike); and the Lobby's Create Lobby panel now
+carries a map-size picker (Tiny / Small / Medium, default Tiny)
+that rides the 'start' handshake, the resync and the replay meta
+to the sized ABI export, so both peers build the same sized sim;
+refreshWorldLayers re-reads the dimensions from the adopted sim
+and rebuilds the minimap geometry from its half-size, so a sized
+match plots and clicks through its own scale (the load-time
+probe's Tiny geometry is only the pre-match default).
+· *Status:* **DIFFERS** (Tiny + Small + Medium exist; Large 200,
+Huge 240, Gigantic 300, Ludicrous 480 and their scaling still
+wait — and the exact RMS neutral-object counts per size are not
+in any public table, so further count scaling stays a proposal
+until a size's counts are documented).
 
 **MAP-03 — Terrain types gate movement and placement.** Terrains include
 grass, dirt, sand, snow, ice, beach, shallows, and deep water. Each terrain
@@ -4383,7 +4396,7 @@ tick (after the relic phase) the sim censuses the map's live relic
 entities against each player's Monastery relic stores (the P5d
 building lists): the player whose stores hold *every* relic accrues
 the countdown, from the size's row of VIC-02's table — 200 years
-at 1 year = 5 s (60,000 ticks on Tiny and on Small alike, MAP-02); any tick without the full hold — a relic retrieved,
+at 1 year = 5 s (60,000 ticks on Tiny, Small and Medium alike, MAP-02); any tick without the full hold — a relic retrieved,
 a Monastery razed and its store dropped, a relic still on the ground
 or in a monk's hands — resets it outright, and a map with zero
 relics never starts ("all of zero" is not a hold). At expiry

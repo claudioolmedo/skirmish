@@ -1768,7 +1768,7 @@ impl Sim {
         };
         // World: the grid's dimensions were always stored; the
         // loader accepts exactly the sizes this build carries
-        // (MAP-02: Tiny 120, Small 144) and refuses anything
+        // (MAP-02: Tiny 120, Small 144, Medium 168) and refuses
         // else, including a non-square grid. The size is the
         // match's `MapSize`, derived here from the stored
         // dimensions, so it round-trips with no new field.

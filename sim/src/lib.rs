@@ -258,15 +258,16 @@ pub use mapgen::{GeneratedMap, MapKind};
 
 /// The map size a match runs under (MAP-02): the square tile
 /// count per side. Tiny (120×120) is the default — the only size
-/// that existed before MAP-02's first slice — and Small (144×144)
-/// is the second size. Both are DE's Scenario Editor sizes
-/// (Fandom, *Scenario Editor (Age of Empires II)*: "Tiny
-/// (2 player) [120], Small (3 player) [144]"). Later sizes
-/// extend this enum in landing order (Medium 168, Normal 200,
-/// Large 220, Huge 240, Giant 252, Massive 276, Enormous 300,
-/// Colossal 320, Incredible 360, Monstrous 400, Ludicrous 480 —
-/// sk-01 §d D1); the tag values are append-only, like every
-/// other ABI tag in this codebase.
+/// that existed before MAP-02's first slice — Small (144×144)
+/// is the second size and Medium (168×168) the third. All three
+/// are DE's Scenario Editor sizes (Fandom, *Scenario Editor (Age
+/// of Empires II)*: "Tiny (2 player) [120], Small (3 player)
+/// [144], Medium (4 player) [168]"). Later sizes extend this
+/// enum in landing order (Normal 200, Large 220, Huge 240,
+/// Giant 252, Massive 276, Enormous 300, Colossal 320,
+/// Incredible 360, Monstrous 400, Ludicrous 480 — sk-01 §d D1);
+/// the tag values are append-only, like every other ABI tag in
+/// this codebase.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MapSize {
     /// Tiny: 120×120 tiles — DE's 2-player size, the default.
@@ -274,6 +275,8 @@ pub enum MapSize {
     Tiny,
     /// Small: 144×144 tiles — DE's 3-player size.
     Small,
+    /// Medium: 168×168 tiles — DE's 4-player size.
+    Medium,
 }
 
 impl MapSize {
@@ -282,6 +285,7 @@ impl MapSize {
         match self {
             MapSize::Tiny => 120,
             MapSize::Small => 144,
+            MapSize::Medium => 168,
         }
     }
 
@@ -290,15 +294,18 @@ impl MapSize {
         match self {
             MapSize::Tiny => true,
             MapSize::Small => false,
+            MapSize::Medium => false,
         }
     }
 
-    /// The WASM ABI tag: 0 = Tiny, 1 = Small. Future sizes take
-    /// the next free tags in landing order; tags are append-only.
+    /// The WASM ABI tag: 0 = Tiny, 1 = Small, 2 = Medium. Future
+    /// sizes take the next free tags in landing order; tags are
+    /// append-only.
     pub const fn tag(self) -> u8 {
         match self {
             MapSize::Tiny => 0,
             MapSize::Small => 1,
+            MapSize::Medium => 2,
         }
     }
 
@@ -307,6 +314,7 @@ impl MapSize {
         match tag {
             0 => Some(MapSize::Tiny),
             1 => Some(MapSize::Small),
+            2 => Some(MapSize::Medium),
             _ => None,
         }
     }
@@ -318,6 +326,7 @@ impl MapSize {
         match tiles {
             120 => Some(MapSize::Tiny),
             144 => Some(MapSize::Small),
+            168 => Some(MapSize::Medium),
             _ => None,
         }
     }
@@ -326,22 +335,23 @@ impl MapSize {
     /// years on this size — the shared duration table (wiki,
     /// Relic; re-fetched 2026-11-03, resolved 2026-11-16 from
     /// the pre-107882 prose rule: "On a tiny, small, or medium
-    /// map, the length is 200 years"): Tiny 200, Small 200.
-    /// Later sizes add their rows here when they land
-    /// (documented: Medium 200, Normal 300, Large 350, Huge
-    /// 400, Enormous 450, Monstrous 500, Ludicrous 500;
-    /// undocumented anywhere found: Giant, Massive, Colossal,
-    /// Incredible — no values are invented for those).
+    /// map, the length is 200 years"): Tiny 200, Small 200,
+    /// Medium 200. Later sizes add their rows here when they
+    /// land (documented: Normal 300, Large 350, Huge 400,
+    /// Enormous 450, Monstrous 500, Ludicrous 500; undocumented
+    /// anywhere found: Giant, Massive, Colossal, Incredible —
+    /// no values are invented for those).
     pub const fn victory_years(self) -> u64 {
         match self {
             MapSize::Tiny => 200,
             MapSize::Small => 200,
+            MapSize::Medium => 200,
         }
     }
 
     /// The same countdown in ticks: one game year = 5 s of game
     /// time at 60 ticks/s, so a year is 300 ticks — 60,000 ticks
-    /// on Tiny and on Small alike.
+    /// on Tiny, Small and Medium alike.
     pub const fn victory_duration_ticks(self) -> u64 {
         self.victory_years() * 300
     }
@@ -1208,8 +1218,8 @@ pub struct VictorySettings {
     /// VIC-03: Relic victory (Standard games) — a player who
     /// garrisons *all* of the map's relics in their Monasteries
     /// starts the map-size countdown (the size's row of
-    /// VIC-02's table — 200 years on Tiny and on Small alike,
-    /// `MapSize::victory_duration_ticks`); holding them until it
+    /// VIC-02's table — 200 years on Tiny, Small and Medium
+    /// alike, `MapSize::victory_duration_ticks`); holding them until it
     /// expires wins, losing any one cancels it. Opt-in, like
     /// every Package C condition: off in plain Conquest.
     pub relic_victory: bool,
@@ -1231,7 +1241,7 @@ pub struct VictorySettings {
     /// VIC-02: Wonder victory (Standard games) — a player with a
     /// completed Wonder standing starts the map-size countdown
     /// (the size's row of the shared VIC-02/VIC-03 duration
-    /// table — 200 years on Tiny and on Small alike,
+    /// table — 200 years on Tiny, Small and Medium alike,
     /// `MapSize::victory_duration_ticks`); holding it until it
     /// expires wins, and losing the Wonder (razed or deleted)
     /// cancels it outright. Opt-in per condition, like VIC-03:
@@ -1429,7 +1439,7 @@ impl TeamSettings {
 /// updated in the same commit.) The live path no longer reads
 /// this constant: `relic_outcome` / `relic_countdown` read the
 /// size's lookup (`MapSize::victory_duration_ticks`, MAP-02),
-/// which is this same 60,000 ticks on Tiny and on Small alike.
+/// which is this same 60,000 ticks on Tiny, Small and Medium alike.
 /// The constant stays as Tiny's value for the tests that pin it.
 pub const RELIC_VICTORY_DURATION_TICKS: u64 = MapSize::Tiny.victory_duration_ticks();
 
