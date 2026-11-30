@@ -238,16 +238,17 @@ const MAGIC: &[u8; 4] = b"SKSV";
 /// check without it.
 /// MAP-02 note, recorded on version 23 — NO new version:
 /// the match's map size joins the sim (Tiny, the only size
-/// before the MAP-02 slices; Tiny/Small/Medium/Large now). The
+/// before the MAP-02 slices; Tiny/Small/Medium/Large/Huge now). The
 /// size needs no new save field: the grid's dimensions were
 /// always stored (two u32s), so a Large save carries 200/200
-/// and the loader derives the size from them; the loader
-/// accepts exactly the sizes this build carries and refuses
-/// anything else, including a non-square grid. A size joins the
-/// hash only while non-default (marker 0xCC in
-/// `Sim::hash_parts`), so a Tiny save's trailer verifies
+/// and a Huge save 240/240 and the loader derives the size
+/// from them; the loader accepts exactly the sizes this build
+/// carries and refuses anything else, including a non-square
+/// grid. A size joins the hash only while non-default (marker
+/// 0xCC in `Sim::hash_parts`), so a Tiny save's trailer verifies
 /// exactly as before, and a Large save's trailer verifies
-/// against the restored Large sim. Old (v23, Tiny) saves load
+/// against the restored Large sim (a Huge save's against the
+/// restored Huge sim). Old (v23, Tiny) saves load
 /// identically — their stored dimensions are 120/120. Unlike
 /// the map kind (Arabia by construction, MAP03-C0), the size
 /// round-trips through saves.
@@ -1769,8 +1770,8 @@ impl Sim {
         };
         // World: the grid's dimensions were always stored; the
         // loader accepts exactly the sizes this build carries
-        // (MAP-02: Tiny 120, Small 144, Medium 168, Large 200)
-        // and refuses else, including a non-square grid. The size
+        // (MAP-02: Tiny 120, Small 144, Medium 168, Large 200,
+        // Huge 240) and refuses else, including a non-square grid. The size
         // is the match's `MapSize`, derived here from the stored
         // dimensions, so it round-trips with no new field.
         let w = r.u32()?;

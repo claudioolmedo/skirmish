@@ -259,18 +259,19 @@ pub use mapgen::{GeneratedMap, MapKind};
 /// The map size a match runs under (MAP-02): the square tile
 /// count per side. Tiny (120×120) is the default — the only size
 /// that existed before MAP-02's first slice — Small (144×144)
-/// is the second size, Medium (168×168) the third and Large
-/// (200×200) the fourth. All four are DE's Scenario Editor sizes
-/// (Fandom, *Scenario Editor (Age of Empires II)*: "Tiny (2
-/// player) [120], Small (3 player) [144], Medium (4 player)
-/// [168]" — and the 200-tile size, which DE names Normal (6
-/// player) and this project's MAP-02 sequence names Large; the
-/// naming discrepancy is an open question for the cycle, not
-/// settled here — see the MAP-02c handoff). Later sizes extend
-/// this enum in landing order (Huge 240, Giant 252, Massive 276,
-/// Enormous 300, Colossal 320, Incredible 360, Monstrous 400,
-/// Ludicrous 480 — sk-01 §d D1); the tag values are append-only,
-/// like every other ABI tag in this codebase.
+/// is the second size, Medium (168×168) the third, Large
+/// (200×200) the fourth and Huge (240×240) the fifth. All five
+/// are DE's Scenario Editor sizes (Fandom, *Scenario Editor (Age
+/// of Empires II)*: "Tiny (2 player) [120], Small (3 player)
+/// [144], Medium (4 player) [168]" — and the 200-tile size, which
+/// DE names Normal (6 player) and this project's MAP-02 sequence
+/// names Large; the naming discrepancy is an open question for
+/// the cycle, not settled here — see the MAP-02c handoff — and
+/// "Huge [240]"). Later sizes extend this enum in landing order
+/// (Giant 252, Massive 276, Enormous 300, Colossal 320,
+/// Incredible 360, Monstrous 400, Ludicrous 480 — sk-01 §d D1);
+/// the tag values are append-only, like every other ABI tag in
+/// this codebase.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MapSize {
     /// Tiny: 120×120 tiles — DE's 2-player size, the default.
@@ -284,6 +285,11 @@ pub enum MapSize {
     /// Normal (6 player); this project's MAP-02 sequence names
     /// it Large (see the enum doc on the naming question).
     Large,
+    /// Huge: 240×240 tiles — DE's 240-tile size, renamed from
+    /// "Giant" in update 107882 (research-de/
+    /// map02-sizes-scaling.md §1); no recommended player count
+    /// is published for it.
+    Huge,
 }
 
 impl MapSize {
@@ -294,6 +300,7 @@ impl MapSize {
             MapSize::Small => 144,
             MapSize::Medium => 168,
             MapSize::Large => 200,
+            MapSize::Huge => 240,
         }
     }
 
@@ -304,11 +311,12 @@ impl MapSize {
             MapSize::Small => false,
             MapSize::Medium => false,
             MapSize::Large => false,
+            MapSize::Huge => false,
         }
     }
 
     /// The WASM ABI tag: 0 = Tiny, 1 = Small, 2 = Medium,
-    /// 3 = Large. Future sizes take the next free tags in
+    /// 3 = Large, 4 = Huge. Future sizes take the next free tags in
     /// landing order; tags are append-only.
     pub const fn tag(self) -> u8 {
         match self {
@@ -316,6 +324,7 @@ impl MapSize {
             MapSize::Small => 1,
             MapSize::Medium => 2,
             MapSize::Large => 3,
+            MapSize::Huge => 4,
         }
     }
 
@@ -326,6 +335,7 @@ impl MapSize {
             1 => Some(MapSize::Small),
             2 => Some(MapSize::Medium),
             3 => Some(MapSize::Large),
+            4 => Some(MapSize::Huge),
             _ => None,
         }
     }
@@ -339,6 +349,7 @@ impl MapSize {
             144 => Some(MapSize::Small),
             168 => Some(MapSize::Medium),
             200 => Some(MapSize::Large),
+            240 => Some(MapSize::Huge),
             _ => None,
         }
     }
@@ -348,16 +359,18 @@ impl MapSize {
     /// Relic; re-fetched 2026-11-03, resolved 2026-11-16 from
     /// the pre-107882 prose rule: "On a tiny, small, or medium
     /// map, the length is 200 years"): Tiny 200, Small 200,
-    /// Medium 200. Large is kept at 200 too — the same as the
-    /// other landed sizes, no value invented: the wiki table's
-    /// 300-year row for the 200-tile size is filed under DE's
-    /// name Normal for that dimension, and applying it to this
-    /// project's Large is a naming decision for the cycle (see
-    /// the MAP-02c handoff), not this slice. Later sizes add
-    /// their rows here when they land (documented: Normal 300,
-    /// Large 350, Huge 400, Enormous 450, Monstrous 500,
-    /// Ludicrous 500; undocumented anywhere found: Giant,
-    /// Massive, Colossal, Incredible — no values are invented
+    /// Medium 200, Large 200. Huge is kept at 200 too — the same
+    /// as the other landed sizes, no value invented: the wiki
+    /// table's 400-year row for the 240-tile size is filed under
+    /// DE's name Huge for that dimension, and applying it is a
+    /// victory-table decision for the cycle (see the MAP-02d
+    /// handoff), not this slice — as the 300-year row for the
+    /// 200-tile size (filed under DE's name Normal) is a naming
+    /// decision for the cycle (see the MAP-02c handoff). Later
+    /// sizes add their rows here when they land (documented:
+    /// Normal 300, Large 350, Huge 400, Enormous 450, Monstrous
+    /// 500; undocumented anywhere found: Giant, Massive,
+    /// Colossal, Incredible, Ludicrous — no values are invented
     /// for those).
     pub const fn victory_years(self) -> u64 {
         match self {
@@ -365,12 +378,13 @@ impl MapSize {
             MapSize::Small => 200,
             MapSize::Medium => 200,
             MapSize::Large => 200,
+            MapSize::Huge => 200,
         }
     }
 
     /// The same countdown in ticks: one game year = 5 s of game
     /// time at 60 ticks/s, so a year is 300 ticks — 60,000 ticks
-    /// on Tiny, Small, Medium and Large alike.
+    /// on Tiny, Small, Medium, Large and Huge alike.
     pub const fn victory_duration_ticks(self) -> u64 {
         self.victory_years() * 300
     }
@@ -1237,8 +1251,8 @@ pub struct VictorySettings {
     /// VIC-03: Relic victory (Standard games) — a player who
     /// garrisons *all* of the map's relics in their Monasteries
     /// starts the map-size countdown (the size's row of
-    /// VIC-02's table — 200 years on Tiny, Small, Medium and Large
-    /// alike, `MapSize::victory_duration_ticks`); holding them until it
+    /// VIC-02's table — 200 years on Tiny, Small, Medium, Large
+    /// and Huge alike, `MapSize::victory_duration_ticks`); holding them until it
     /// expires wins, losing any one cancels it. Opt-in, like
     /// every Package C condition: off in plain Conquest.
     pub relic_victory: bool,
@@ -1260,8 +1274,8 @@ pub struct VictorySettings {
     /// VIC-02: Wonder victory (Standard games) — a player with a
     /// completed Wonder standing starts the map-size countdown
     /// (the size's row of the shared VIC-02/VIC-03 duration
-    /// table — 200 years on Tiny, Small, Medium and Large alike,
-    /// `MapSize::victory_duration_ticks`); holding it until it
+    /// table — 200 years on Tiny, Small, Medium, Large and Huge
+    /// alike, `MapSize::victory_duration_ticks`); holding it until it
     /// expires wins, and losing the Wonder (razed or deleted)
     /// cancels it outright. Opt-in per condition, like VIC-03:
     /// off in plain Conquest, and no combined "Standard" flag
@@ -1458,7 +1472,7 @@ impl TeamSettings {
 /// updated in the same commit.) The live path no longer reads
 /// this constant: `relic_outcome` / `relic_countdown` read the
 /// size's lookup (`MapSize::victory_duration_ticks`, MAP-02),
-/// which is this same 60,000 ticks on Tiny, Small, Medium and Large alike.
+/// which is this same 60,000 ticks on Tiny, Small, Medium, Large and Huge alike.
 /// The constant stays as Tiny's value for the tests that pin it.
 pub const RELIC_VICTORY_DURATION_TICKS: u64 = MapSize::Tiny.victory_duration_ticks();
 

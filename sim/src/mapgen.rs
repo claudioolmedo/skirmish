@@ -8,7 +8,7 @@
 //! — float math is not bit-identical across platforms.
 //!
 //! The map is the rulebook's 2-player size by default — Tiny, 120×120 tiles
-//! (MAP-02; Small is 144×144, Medium 168×168 and Large 200×200, selected by `MapSize`) — at the sim's scale
+//! (MAP-02; Small is 144×144, Medium 168×168, Large 200×200 and Huge 240×240, selected by `MapSize`) — at the sim's scale
 //! of one grid cell = one tile. Two
 //! starts sit opposite each other (180° rotational symmetry, the
 //! Arabia convention): start B's package is start A's package
@@ -377,7 +377,8 @@ pub fn generate_for_sized(kind: MapKind, size: MapSize, seed: u64) -> GeneratedM
 /// the nearest whole forest, at least one. Tiny and Small both
 /// carry exactly one (144²/120² = 1.44 → 1); Medium carries two
 /// (168²/120² = 1.96 → 2); Large carries three (200²/120² =
-/// 2.78 → 3). The per-start package does NOT scale
+/// 2.78 → 3); Huge carries four (240²/120² = 4.0 → 4). The
+/// per-start package does NOT scale
 /// — DE deals the same start package on every size — and the
 /// relic count stays five on every 2-player size (MAP-13).
 fn neutral_forest_count(dim: u32) -> u32 {
@@ -388,7 +389,7 @@ fn neutral_forest_count(dim: u32) -> u32 {
 /// deterministic sub-seed stream, or the fallback template.
 /// Parameterized on the map's dimension (MAP-02): `dim` is the
 /// size's tile count per side (120 Tiny, 144 Small, 168 Medium,
-/// 200 Large).
+/// 200 Large, 240 Huge).
 fn generate_arabia_sized(seed: u64, dim: u32) -> GeneratedMap {
     for attempt in 0..MAX_ATTEMPTS {
         let sub_seed = seed
@@ -428,7 +429,8 @@ fn build(sub_seed: u64, dim: u32) -> Option<GeneratedMap> {
     // (18 + below(20), 30 + below(60)); on Small it is
     // (21 + below(24), 36 + below(72)); on Medium
     // (25 + below(28), 42 + below(84)); on Large
-    // (30 + below(33), 50 + below(100)).
+    // (30 + below(33), 50 + below(100)); on Huge
+    // (36 + below(40), 60 + below(120)).
     let scale = |v: u32| v * dim / GRID_DIM;
     let tc_a = (
         scale(18) + g.rng.below(scale(20)),
@@ -504,7 +506,7 @@ fn build(sub_seed: u64, dim: u32) -> Option<GeneratedMap> {
     // wood for the mid game, owned by neither start. The count
     // scales with map area (MAP-02, `neutral_forest_count`):
     // one on Tiny and on Small alike, two on Medium, three on
-    // Large.
+    // Large, four on Huge.
     for _ in 0..neutral_forest_count(dim) {
         g.place_neutral_forest();
     }
@@ -881,9 +883,9 @@ fn fallback() -> GeneratedMap {
 /// translated by half the size growth (`off`), so every relative
 /// distance — package bands, pond clearances, relic clearances —
 /// is preserved on a larger map: `off` is 0 on Tiny (the
-/// historical template, untouched), 12 on Small and 24 on
-/// Medium. A size smaller than Tiny would need its own template
-/// (the offset would go negative).
+/// historical template, untouched), 12 on Small, 24 on
+/// Medium, 40 on Large and 60 on Huge. A size smaller than Tiny
+/// would need its own template (the offset would go negative).
 fn fallback_sized(dim: u32) -> GeneratedMap {
     debug_assert!(dim >= GRID_DIM, "the fallback template is built outward from Tiny");
     let off = ((dim - GRID_DIM) / 2) as i32;
@@ -1108,7 +1110,7 @@ fn create_elevation(height: &mut [u8], rng: &mut Pcg32, tc_a: (u32, u32), tc_b: 
     // MAP-02: the tile budget scales with map area against the
     // 100×100 reference base (the RMS `set-scale-by-size` rule,
     // sk-01 §a A.3.2) — 1,800 tiles on Tiny, 2,592 on Small,
-    // 3,528 on Medium, 5,000 on Large.
+    // 3,528 on Medium, 5,000 on Large, 7,200 on Huge.
     let tiles = BASE_TILES * dim * dim / (100 * 100);
     create_elevation_with(height, rng, &[tc_a, tc_b], MAX_HEIGHT, tiles, CLUMPS, SPACING, dim);
 }
@@ -2399,15 +2401,28 @@ mod tests {
     }
 
     #[test]
+    fn fallback_template_scales_to_huge() {
+        // MAP-02: the same template translated by half the size
+        // growth (off 60) validates on Huge too, at 240×240
+        // with its five relics.
+        let m = fallback_sized(MapSize::Huge.tiles());
+        assert_eq!((m.grid.width(), m.grid.height()), (240, 240));
+        assert_eq!(m.relics.len(), 5);
+        assert!(validate(&m), "the Huge fallback template must validate");
+    }
+
+    #[test]
     fn neutral_forest_count_scales_by_area() {
         // MAP-02: the RMS set-scale-by-size rule, rounded to the
         // nearest whole forest — one on Tiny and on Small alike,
         // two from Medium up (168²/120² = 1.96 → 2), three on
-        // Large (200²/120² = 2.78 → 3).
+        // Large (200²/120² = 2.78 → 3), four on Huge
+        // (240²/120² = 4.0 → 4).
         assert_eq!(neutral_forest_count(120), 1);
         assert_eq!(neutral_forest_count(144), 1);
         assert_eq!(neutral_forest_count(168), 2);
         assert_eq!(neutral_forest_count(200), 3);
+        assert_eq!(neutral_forest_count(240), 4);
     }
 
     #[test]

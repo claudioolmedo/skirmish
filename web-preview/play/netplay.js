@@ -1223,10 +1223,10 @@ export function teamsUnlockedFromPacked(packed) {
 // teams': junk normalizes to the default, never to an accidental
 // larger map.
 export const MAP_SIZE_DEFAULT = 0;
-export const MAP_SIZE_LABELS = ['Tiny', 'Small', 'Medium', 'Large'];
+export const MAP_SIZE_LABELS = ['Tiny', 'Small', 'Medium', 'Large', 'Huge'];
 
 /// The map-size tag a foreign value amounts to: itself when it
-/// is an integer tag this build carries (0–3), the Tiny default
+/// is an integer tag this build carries (0–4), the Tiny default
 /// otherwise.
 export function normalizeMapSize(v) {
   const n = Number(v);
@@ -1240,7 +1240,7 @@ export function mapSizeIsDefault(v) {
 }
 
 /// The display name of a map size ('Tiny' / 'Small' /
-/// 'Medium' / 'Large') — DE's size names, the same in every locale.
+/// 'Medium' / 'Large' / 'Huge') — DE's size names, the same in every locale.
 export function mapSizeLabel(v) {
   return MAP_SIZE_LABELS[normalizeMapSize(v)];
 }

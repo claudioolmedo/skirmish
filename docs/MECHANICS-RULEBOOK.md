@@ -205,9 +205,24 @@ offers Tiny / Small / Medium / Large (default Tiny) and the
 room summary names a Large room "· Large". (Naming note: DE
 names the 200-tile size Normal and reserves Large for 220;
 this project's MAP-02 sequence names 200 Large — the
-discrepancy is an open question, not settled here.)
-· *Status:* **DIFFERS** (Tiny + Small + Medium + Large exist;
-Huge 240, Gigantic 300, Ludicrous 480 and their scaling still
+discrepancy is an open question, not settled here.) Extended
+(MAP-02 fourth slice, 2026-11-30): Huge (240×240, tag 4) exists
+the same way — world half 480, start band (36 + below(40),
+60 + below(120)), elevation budget 7,200 tiles, four neutral
+forests (240²/120² = 4.0 → 4), countdown still 200 years
+(60,000 ticks, kept at the same value as the other landed
+sizes — no value invented; the wiki table's 400-year row for
+the 240-tile size is filed under DE's name Huge for that
+dimension, and applying it is a victory-table decision for the
+cycle, not this slice — see the MAP-02d handoff); the picker now
+offers Tiny / Small / Medium / Large / Huge (default Tiny) and
+the room summary names a Huge room "· Huge". (Naming flag,
+open question: the 300-tile size is still listed below as
+Gigantic, but research-de/map02-sizes-scaling.md §1 says 300 is
+Enormous, a MORE_MAP_SIZES opt-in extra, and "Gigantic" is not
+a standard DE size name — see the MAP-02d handoff.)
+· *Status:* **DIFFERS** (Tiny + Small + Medium + Large + Huge exist;
+Gigantic 300, Ludicrous 480 and their scaling still
 wait — and the exact RMS neutral-object counts per size are not
 in any public table, so further count scaling stays a proposal
 until a size's counts are documented).
@@ -4410,7 +4425,7 @@ tick (after the relic phase) the sim censuses the map's live relic
 entities against each player's Monastery relic stores (the P5d
 building lists): the player whose stores hold *every* relic accrues
 the countdown, from the size's row of VIC-02's table — 200 years
-at 1 year = 5 s (60,000 ticks on Tiny, Small, Medium and Large alike, MAP-02); any tick without the full hold — a relic retrieved,
+at 1 year = 5 s (60,000 ticks on Tiny, Small, Medium, Large and Huge alike, MAP-02); any tick without the full hold — a relic retrieved,
 a Monastery razed and its store dropped, a relic still on the ground
 or in a monk's hands — resets it outright, and a map with zero
 relics never starts ("all of zero" is not a hold). At expiry
