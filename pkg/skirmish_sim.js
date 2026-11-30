@@ -568,7 +568,7 @@ export class WasmSim {
     /**
      * The map size tag this match runs under (MAP-02):
      * 0 = Tiny (120×120), 1 = Small (144×144),
-     * 2 = Medium (168×168).
+     * 2 = Medium (168×168), 3 = Large (200×200).
      * @returns {number}
      */
     map_size_tag() {
@@ -775,7 +775,7 @@ export class WasmSim {
      * Create a match under explicit victory settings, team
      * settings, a map kind AND a map size (MAP-02):
      * `new_match_victory_teams_kind` plus the size tag — 0 =
-     * Tiny, 1 = Small, 2 = Medium. An unknown tag falls back to
+     * Tiny, 1 = Small, 2 = Medium, 3 = Large. An unknown tag falls back to
      * Tiny (the `new_match` mode-tag discipline: a size this
      * build does not carry cannot be generated). This is a NEW
      * export rather than a widened
