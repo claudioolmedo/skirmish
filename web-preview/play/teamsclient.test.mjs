@@ -116,3 +116,44 @@ test('team strings exist in all three client languages', () => {
     assert.equal(hits, 3, `${key} is defined for en + pt-BR + es`);
   }
 });
+
+// VIS-08 live-render pins (build-vis08): the T1 landing pinned the
+// shared read and the room pick, but nothing pinned that the LIVE
+// match actually renders through it — a regression to the per-player
+// grid in myFog would have kept every pin above green while allies
+// stopped sharing sight on screen. These pins tie the render path
+// to fog_for, and teamsfog.integration.mjs proves at the WASM
+// boundary that the read serves the union.
+test('live render: myFog serves the shared read for a seat-aware match', () => {
+  const start = appJs.indexOf('const myFog = () => {');
+  assert.ok(start >= 0, 'myFog exists');
+  const body = appJs.slice(start, appJs.indexOf('\n};', start));
+  assert.ok(body.includes('return seatAware() ? sim.fog_for(localOwner) : sim.fog();'),
+    'a live seat-aware match reads sim.fog_for(localOwner) — the shared team grid, not the per-player grid');
+  assert.ok(body.includes('return sim.fog_for(playback.fogView);'),
+    'replay fog reads the shared grid for the chosen seat');
+  assert.ok(body.includes("if (playback.fogView === 'all') return revealedFog();"),
+    'the replay all-view still reveals the whole map');
+});
+
+test('live render: every frame refreshes FOG from myFog, and the minimap plots it', () => {
+  const draw = fnBody('function draw()');
+  assert.ok(draw.includes('FOG = myFog();'),
+    'draw() refreshes FOG from myFog() every frame — the main view never goes stale');
+  assert.ok(fnBody('function refreshWorldLayers()').includes('FOG = myFog();'),
+    'refreshWorldLayers pulls the same shared fog');
+  const mm = appJs.indexOf('renderMinimap(mmCtx, mmGeom, {');
+  assert.ok(mm >= 0, 'the minimap call exists');
+  assert.ok(appJs.slice(mm, mm + 600).includes('fog: FOG,'),
+    'the minimap plots the rendered (shared) FOG, not a per-player grid');
+});
+
+test('live render: no other live path reads the per-player fog()', () => {
+  // sim.fog() is seat-0's own grid. Its only legitimate caller is
+  // myFog's non-seat-aware branch (local play builds with default
+  // teams, where the union IS the own grid). Any second caller
+  // would be a live path rendering per-player sight in a match
+  // that should share it.
+  const callers = [...appJs.matchAll(/sim\.fog\(\)/g)].length;
+  assert.equal(callers, 1, `sim.fog() has exactly one call site (myFog), found ${callers}`);
+});

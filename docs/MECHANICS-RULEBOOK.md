@@ -480,11 +480,24 @@ read unions exactly when the two seats' stance rows are
 **mutually** Ally (a one-sided Ally shares vision in neither
 direction — adopted ruling, TEAMS-SPEC register #11,
 UNVERIFIED); locked matches are mutual by construction, so
-every configuration above reads unchanged. What still does not exist: a fieldable
+every configuration above reads unchanged. The live render is
+pinned end to end since build-vis08: `myFog()` serves
+`sim.fog_for(localOwner)` for a seat-aware live match (the
+per-player `fog()` keeps exactly one call site, myFog's
+non-seat-aware branch), `draw()` refreshes `FOG` from it every
+frame and the minimap plots the same `FOG`
+(`web-preview/play/teamsclient.test.mjs`), and the headless
+two-client proof `web-preview/play/teamsfog.integration.mjs`
+runs two real WasmSims through the room's own constructor and
+command stream — after 180 ticks the allied pair hash-agrees
+and `fog_for(0)` adds 197 ally-only visible cells over
+`fog()` (197 from the guest seat too), while the
+distinct-teams control reads `fog_for(0) == fog()` on all
+14400 cells. What still does not exist: a fieldable
 match with both allies *and* an opposing team — that shape waits on
 the multi-seat program, so the union's only fieldable configurations
-remain ally-only, and no live two-client proof of the shared render
-has been run yet (staged sims + unit pins only). · *Status:*
+remain ally-only, and no live two-client proof in a real browser
+has been run yet (headless WASM proof + unit pins only). · *Status:*
 **DIFFERS** (the union works, is proven in the sim and is now
 rendered by the client in a fieldable ally-only room; MATCHES waits
 on a fieldable match that has both allies and opponents).
