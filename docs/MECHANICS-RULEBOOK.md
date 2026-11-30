@@ -5929,27 +5929,34 @@ this tree is 213 / 8 / 2 raw — 212 / 9 / 2 with SEL-10
 held on the DIFFERS side pending its live proofs, the
 standing treatment.
 
+2026-11-30 (bot-loop #631, table recount): the table below is
+recounted mechanically over the rule bodies on this tree — 223
+rules, 219 MATCHES / 4 DIFFERS / 0 MISSING (it last read
+199/13/11, recounted 2026-11-17; twenty statuses flipped to
+MATCHES since, none recorded in the rows). The four DIFFERS
+are MAP-02, MAP-03, VIS-08, BLD-06.
+
 | § | System | Rules | MATCHES | DIFFERS | MISSING |
 |---|--------|------:|--------:|--------:|--------:|
 | 1 | Simulation & time (SIM) | 12 | 12 | 0 | 0 |
-| 2 | Map, terrain & elevation (MAP) | 13 | 9 | 4 | 0 |
+| 2 | Map, terrain & elevation (MAP) | 13 | 11 | 2 | 0 |
 | 3 | Visibility & exploration (VIS) | 10 | 9 | 1 | 0 |
-| 4 | Selection & orders (SEL) | 17 | 16 | 1 | 0 |
-| 5 | Movement, pathfinding & collision (MOV) | 12 | 9 | 2 | 1 |
-| 6 | Economy & drop-off (ECO) | 17 | 16 | 0 | 1 |
-| 7 | Buildings & placement (BLD) | 20 | 18 | 1 | 1 |
+| 4 | Selection & orders (SEL) | 17 | 17 | 0 | 0 |
+| 5 | Movement, pathfinding & collision (MOV) | 12 | 12 | 0 | 0 |
+| 6 | Economy & drop-off (ECO) | 17 | 17 | 0 | 0 |
+| 7 | Buildings & placement (BLD) | 20 | 19 | 1 | 0 |
 | 8 | Combat & damage (CMB) | 17 | 17 | 0 | 0 |
-| 9 | Projectiles & ballistics (PRJ) | 10 | 8 | 2 | 0 |
-| 10 | Unit classes & counters (CLS) | 8 | 6 | 0 | 2 |
-| 11 | Technologies & age advancement (TEC) | 11 | 10 | 0 | 1 |
+| 9 | Projectiles & ballistics (PRJ) | 10 | 10 | 0 | 0 |
+| 10 | Unit classes & counters (CLS) | 8 | 8 | 0 | 0 |
+| 11 | Technologies & age advancement (TEC) | 11 | 11 | 0 | 0 |
 | 12 | Monks, conversion & relics (MNK) | 13 | 13 | 0 | 0 |
 | 13 | Trade, market & tribute (TRD) | 8 | 8 | 0 | 0 |
-| 14 | Garrison, transport & repair (GAR) | 10 | 9 | 0 | 1 |
-| 15 | AI behavior & difficulty (AI) | 9 | 8 | 0 | 1 |
-| 16 | Victory, scoring & game modes (VIC) | 12 | 9 | 0 | 3 |
-| 17 | Multiplayer determinism (NET) | 11 | 10 | 1 | 0 |
-| 18 | Information rules (INF) | 13 | 12 | 1 | 0 |
-| | **Total** | **223** | **199** | **13** | **11** |
+| 14 | Garrison, transport & repair (GAR) | 10 | 10 | 0 | 0 |
+| 15 | AI behavior & difficulty (AI) | 9 | 9 | 0 | 0 |
+| 16 | Victory, scoring & game modes (VIC) | 12 | 12 | 0 | 0 |
+| 17 | Multiplayer determinism (NET) | 11 | 11 | 0 | 0 |
+| 18 | Information rules (INF) | 13 | 13 | 0 | 0 |
+| | **Total** | **223** | **219** | **4** | **0** |
 
 Reading: the foundation systems (§1, §4–§7) are largely in place; the
 combat stack (§8–§10) landed with M3, the age/technology layer
