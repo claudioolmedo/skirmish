@@ -10,7 +10,9 @@
 // a playback, and buildMatchSim routes a non-default size to
 // the sized WASM export. A Tiny pick changes nothing anywhere:
 // default rooms, default replays and default room summaries read
-// exactly as before.
+// exactly as before. The options name the base dimension too
+// (DE shows it since update 107882); the room summary keeps
+// the bare name ("· Medium").
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,12 +43,16 @@ function fnBody(sig) {
 
 test('the create panel offers Tiny / Small / Medium, default Tiny', () => {
   assert.ok(indexHtml.includes('id="create-map-size"'), 'picker select exists');
-  assert.ok(indexHtml.includes('<option value="0" selected>Tiny</option>'), 'Tiny is the default');
-  assert.ok(indexHtml.includes('<option value="1">Small</option>'), 'Small offered');
-  assert.ok(indexHtml.includes('<option value="2">Medium</option>'), 'Medium offered');
+  assert.ok(indexHtml.includes('<option value="0" selected>Tiny (120×120)</option>'), 'Tiny is the default');
+  assert.ok(indexHtml.includes('<option value="1">Small (144×144)</option>'), 'Small offered');
+  assert.ok(indexHtml.includes('<option value="2">Medium (168×168)</option>'), 'Medium offered');
   assert.ok(indexHtml.includes('id="set-map-size-name"'), 'picker row has its label span');
   // The Map row itself stays the fixed fact it was: Arabia only.
   assert.ok(indexHtml.includes('id="set-map-value">Arabia</span>'), 'Map stays Arabia');
+  // The dimensions are the MAP-02 table's own (research-de/
+  // map02-sizes-scaling.md): Tiny 120, Small 144, Medium 168.
+  // The summary label stays the bare name — see the room-summary
+  // test below ("· Medium", no dimension).
 });
 
 // ------------------------------------------------------------ size helpers
