@@ -1209,6 +1209,42 @@ export function teamsUnlockedFromPacked(packed) {
     && (packed & TEAMS_UNLOCKED_BIT) !== 0;
 }
 
+// MAP-02: the map size a match runs under — the WASM ABI tag
+// (0 = Tiny 120×120, 1 = Small 144×144, 2 = Medium 168×168).
+// The size is part of the match definition from tick 0, exactly
+// like the victory settings and the team assignment: it enters
+// through the sim constructor
+// (WasmSim.new_match_victory_teams_kind_size), never changes
+// mid-match, and rides the 'start' handshake, the resync and
+// the replay meta so both peers build the identical sim. The
+// default is Tiny, the size the game has always shipped — and a
+// default-settings build is byte-identical to the pre-MAP-02
+// game. The validation boundary is the same discipline as the
+// teams': junk normalizes to the default, never to an accidental
+// larger map.
+export const MAP_SIZE_DEFAULT = 0;
+export const MAP_SIZE_LABELS = ['Tiny', 'Small', 'Medium'];
+
+/// The map-size tag a foreign value amounts to: itself when it
+/// is an integer tag this build carries (0–2), the Tiny default
+/// otherwise.
+export function normalizeMapSize(v) {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n < MAP_SIZE_LABELS.length ? n : MAP_SIZE_DEFAULT;
+}
+
+/// Whether a value amounts to the default (Tiny) size after
+/// normalization.
+export function mapSizeIsDefault(v) {
+  return normalizeMapSize(v) === MAP_SIZE_DEFAULT;
+}
+
+/// The display name of a map size ('Tiny' / 'Small' /
+/// 'Medium') — DE's size names, the same in every locale.
+export function mapSizeLabel(v) {
+  return MAP_SIZE_LABELS[normalizeMapSize(v)];
+}
+
 // ---------------------------------------------------------------------
 // Recorder / replay
 //

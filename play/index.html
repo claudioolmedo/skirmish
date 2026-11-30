@@ -733,7 +733,10 @@
           <!-- M12: the match settings, shown the way the
                reference game's create lobby shows them. Map and
                Players are the game's fixed facts today — stated,
-               not dressed up as choices. The guest seat IS a
+               not dressed up as choices. The MAP SIZE is a choice
+               (MAP-02: Tiny / Small / Medium, default Tiny — it
+               rides the 'start' handshake to the guest, like the
+               victory settings and the speed). The guest seat IS a
                choice (the same control the room screen carries):
                a human, an AI at a difficulty, or nobody. The
                victory conditions (Package C, VIC-05/06/07) are
@@ -742,6 +745,13 @@
           <div class="settings-box">
             <h4 class="settings-h" id="settings-title">Match settings</h4>
             <div class="setting-row"><span class="setting-name" id="set-map-name">Map</span><span class="setting-value" id="set-map-value">Arabia</span></div>
+            <div class="setting-row"><span class="setting-name" id="set-map-size-name">Map size</span>
+              <select id="create-map-size" class="slot-select">
+                <option value="0" selected>Tiny</option>
+                <option value="1">Small</option>
+                <option value="2">Medium</option>
+              </select>
+            </div>
             <div class="setting-row"><span class="setting-name" id="set-victory-name">Victory</span>
               <select id="create-victory" class="slot-select">
                 <option value="conquest" selected>Conquest</option>

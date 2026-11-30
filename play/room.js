@@ -265,13 +265,20 @@ export function peerSeatLabel(peerName, { fallback = '', named = null } = {}) {
   return safe;
 }
 
-export function roomConfigText({ guestSlot = 'open', selfIsGuest = false, speed = 1.7, victory = 'Conquest', teamPick = 'opponent', teamsUnlocked = false } = {}, s = null) {
+export function roomConfigText({ guestSlot = 'open', selfIsGuest = false, speed = 1.7, victory = 'Conquest', teamPick = 'opponent', teamsUnlocked = false, mapSize = 0, mapSizeLabel = '' } = {}, s = null) {
   const guest = selfIsGuest
     ? ((s && s.you) || 'You')
     : slotLabel(guestSlot, s && s.slot);
   // SIM-11: the match speed is part of the configuration summary.
   const speedTxt = `${speed}×`;
   let base = s && s.format ? s.format(guest, speedTxt, victory) : `1v1 · Arabia · ${victory} · Guest: ${guest} · Speed: ${speedTxt}`;
+  // MAP-02: a non-default map size names itself in the summary,
+  // like the allied pick does; the default Tiny size adds
+  // nothing — default rooms read exactly as before. The caller
+  // passes the normalized tag and its label.
+  if (mapSize !== 0 && mapSizeLabel) {
+    base = `${base} · ${mapSizeLabel}`;
+  }
   if (teamPickOf(teamPick) === 'ally') {
     base = `${base} · ${(s && s.teamAlly) || 'Team: Ally'}`;
   }
