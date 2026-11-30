@@ -201,7 +201,11 @@ test('the tree FILLS its tile like DE (Claudio decision 2026-10-25; bot-loop imp
   assert.ok(hM, 'TREE_H found in app.js');
   const wideM = appJs.match(/const TREE_WIDE = ([0-9.]+);/);
   assert.ok(wideM, 'TREE_WIDE found in app.js (the filled-tile stretch)');
-  assert.match(appJs, /const w = h \* \(im\.naturalWidth \/ im\.naturalHeight\) \* TREE_WIDE;/,
+  // The width line reads the image size canvas-aware (a tinted
+  // tree arrives as an offscreen canvas, which has width/height
+  // but no naturalWidth/naturalHeight — bot-loop #630/#631); the
+  // stretch itself is unchanged.
+  assert.match(appJs, /const w = h \* \(\(im\.naturalWidth \|\| im\.width\) \/ \(im\.naturalHeight \|\| im\.height\)\) \* TREE_WIDE;/,
     'drawTreeImage applies the stretch');
   // The tree art's natural aspect, read from the PNG header
   // (width/height are big-endian u32s at bytes 16/20).
