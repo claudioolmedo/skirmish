@@ -20770,6 +20770,11 @@ function draw() {
     const wx = pos[i * 2];
     const wy = pos[i * 2 + 1];
     if (kinds[i] === KIND_TC) {
+      // A razed TC's tombstone still reads KIND_TC (the sim never
+      // removes dead entities) — the HP pair decides, as in
+      // tcReservedCells: a dead TC draws nothing here; its rubble
+      // site (updateRubble, ~20 s) is the only trace left.
+      if (st.hp[i * 2] < 1) continue;
       // Sort by the TC's base/front edge so units in front overlap it.
       const owner = st.owners[i];
       // M7 (VIS-06): the enemy Town Center is a building for
@@ -21155,7 +21160,10 @@ function draw() {
     const GAIA_COLORS = { 5: '#cfd4d8', 6: '#a2532f', 7: '#c9a35f', 21: '#e8c95a' };
     const mmEntities = [];
     for (let i = 0; i < count; i++) {
-      if (kinds[i] !== KIND_TC && st.hp[i * 2] < 1) continue;
+      // The dead are skipped — TCs included: a razed TC's tombstone
+      // still reads KIND_TC, so without this its square plots on the
+      // minimap forever as if the Town Center still stood.
+      if (st.hp[i * 2] < 1) continue;
       // M7 (VIS-10): the minimap obeys the same fog as the main
       // view — our units always; the enemy Town Center once
       // explored; every other non-own unit only while visible.
