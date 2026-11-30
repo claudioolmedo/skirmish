@@ -191,8 +191,22 @@ to the sized ABI export, so both peers build the same sized sim;
 refreshWorldLayers re-reads the dimensions from the adopted sim
 and rebuilds the minimap geometry from its half-size, so a sized
 match plots and clicks through its own scale (the load-time
-probe's Tiny geometry is only the pre-match default).
-· *Status:* **DIFFERS** (Tiny + Small + Medium exist; Large 200,
+probe's Tiny geometry is only the pre-match default). Extended
+(MAP-02 third slice, 2026-11-30): Large (200×200, tag 3) exists
+the same way — world half 400, start band (30 + below(33),
+50 + below(100)), elevation budget 5,000 tiles, three neutral
+forests (200²/120² = 2.78 → 3), countdown still 200 years
+(60,000 ticks, kept at the same value as the other landed
+sizes — no value invented; the wiki table's 300-year row for
+the 200-tile size is filed under DE's name Normal for that
+dimension, and applying it is a naming decision for the cycle,
+not this slice — see the MAP-02c handoff); the picker now
+offers Tiny / Small / Medium / Large (default Tiny) and the
+room summary names a Large room "· Large". (Naming note: DE
+names the 200-tile size Normal and reserves Large for 220;
+this project's MAP-02 sequence names 200 Large — the
+discrepancy is an open question, not settled here.)
+· *Status:* **DIFFERS** (Tiny + Small + Medium + Large exist;
 Huge 240, Gigantic 300, Ludicrous 480 and their scaling still
 wait — and the exact RMS neutral-object counts per size are not
 in any public table, so further count scaling stays a proposal
@@ -4396,7 +4410,7 @@ tick (after the relic phase) the sim censuses the map's live relic
 entities against each player's Monastery relic stores (the P5d
 building lists): the player whose stores hold *every* relic accrues
 the countdown, from the size's row of VIC-02's table — 200 years
-at 1 year = 5 s (60,000 ticks on Tiny, Small and Medium alike, MAP-02); any tick without the full hold — a relic retrieved,
+at 1 year = 5 s (60,000 ticks on Tiny, Small, Medium and Large alike, MAP-02); any tick without the full hold — a relic retrieved,
 a Monastery razed and its store dropped, a relic still on the ground
 or in a monk's hands — resets it outright, and a map with zero
 relics never starts ("all of zero" is not a hold). At expiry

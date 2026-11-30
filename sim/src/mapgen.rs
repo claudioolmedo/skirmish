@@ -8,7 +8,7 @@
 //! — float math is not bit-identical across platforms.
 //!
 //! The map is the rulebook's 2-player size by default — Tiny, 120×120 tiles
-//! (MAP-02; Small is 144×144 and Medium 168×168, selected by `MapSize`) — at the sim's scale
+//! (MAP-02; Small is 144×144, Medium 168×168 and Large 200×200, selected by `MapSize`) — at the sim's scale
 //! of one grid cell = one tile. Two
 //! starts sit opposite each other (180° rotational symmetry, the
 //! Arabia convention): start B's package is start A's package
@@ -376,7 +376,8 @@ pub fn generate_for_sized(kind: MapKind, size: MapSize, seed: u64) -> GeneratedM
 /// counts scale with map area against the Tiny base, rounded to
 /// the nearest whole forest, at least one. Tiny and Small both
 /// carry exactly one (144²/120² = 1.44 → 1); Medium carries two
-/// (168²/120² = 1.96 → 2). The per-start package does NOT scale
+/// (168²/120² = 1.96 → 2); Large carries three (200²/120² =
+/// 2.78 → 3). The per-start package does NOT scale
 /// — DE deals the same start package on every size — and the
 /// relic count stays five on every 2-player size (MAP-13).
 fn neutral_forest_count(dim: u32) -> u32 {
@@ -386,7 +387,8 @@ fn neutral_forest_count(dim: u32) -> u32 {
 /// The Arabia generator: the first validated candidate from the
 /// deterministic sub-seed stream, or the fallback template.
 /// Parameterized on the map's dimension (MAP-02): `dim` is the
-/// size's tile count per side (120 Tiny, 144 Small, 168 Medium).
+/// size's tile count per side (120 Tiny, 144 Small, 168 Medium,
+/// 200 Large).
 fn generate_arabia_sized(seed: u64, dim: u32) -> GeneratedMap {
     for attempt in 0..MAX_ATTEMPTS {
         let sub_seed = seed
@@ -425,7 +427,8 @@ fn build(sub_seed: u64, dim: u32) -> Option<GeneratedMap> {
     // the identity, so this is exactly the historical
     // (18 + below(20), 30 + below(60)); on Small it is
     // (21 + below(24), 36 + below(72)); on Medium
-    // (25 + below(28), 42 + below(84)).
+    // (25 + below(28), 42 + below(84)); on Large
+    // (30 + below(33), 50 + below(100)).
     let scale = |v: u32| v * dim / GRID_DIM;
     let tc_a = (
         scale(18) + g.rng.below(scale(20)),
@@ -500,7 +503,8 @@ fn build(sub_seed: u64, dim: u32) -> Option<GeneratedMap> {
     // Neutral dressing: the mid-map forest(s), mirrored — extra
     // wood for the mid game, owned by neither start. The count
     // scales with map area (MAP-02, `neutral_forest_count`):
-    // one on Tiny and on Small alike, two on Medium.
+    // one on Tiny and on Small alike, two on Medium, three on
+    // Large.
     for _ in 0..neutral_forest_count(dim) {
         g.place_neutral_forest();
     }
@@ -1104,7 +1108,7 @@ fn create_elevation(height: &mut [u8], rng: &mut Pcg32, tc_a: (u32, u32), tc_b: 
     // MAP-02: the tile budget scales with map area against the
     // 100×100 reference base (the RMS `set-scale-by-size` rule,
     // sk-01 §a A.3.2) — 1,800 tiles on Tiny, 2,592 on Small,
-    // 3,528 on Medium.
+    // 3,528 on Medium, 5,000 on Large.
     let tiles = BASE_TILES * dim * dim / (100 * 100);
     create_elevation_with(height, rng, &[tc_a, tc_b], MAX_HEIGHT, tiles, CLUMPS, SPACING, dim);
 }
@@ -2384,13 +2388,26 @@ mod tests {
     }
 
     #[test]
+    fn fallback_template_scales_to_large() {
+        // MAP-02: the same template translated by half the size
+        // growth (off 40) validates on Large too, at 200×200
+        // with its five relics.
+        let m = fallback_sized(MapSize::Large.tiles());
+        assert_eq!((m.grid.width(), m.grid.height()), (200, 200));
+        assert_eq!(m.relics.len(), 5);
+        assert!(validate(&m), "the Large fallback template must validate");
+    }
+
+    #[test]
     fn neutral_forest_count_scales_by_area() {
         // MAP-02: the RMS set-scale-by-size rule, rounded to the
         // nearest whole forest — one on Tiny and on Small alike,
-        // two from Medium up (168²/120² = 1.96 → 2).
+        // two from Medium up (168²/120² = 1.96 → 2), three on
+        // Large (200²/120² = 2.78 → 3).
         assert_eq!(neutral_forest_count(120), 1);
         assert_eq!(neutral_forest_count(144), 1);
         assert_eq!(neutral_forest_count(168), 2);
+        assert_eq!(neutral_forest_count(200), 3);
     }
 
     #[test]
