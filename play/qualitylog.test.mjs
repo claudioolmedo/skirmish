@@ -355,8 +355,10 @@ test('no behaviour change: renderMinimap draws exactly as before (the census is 
   assert.ok(ctx.calls.stroke >= 1, 'border stroked');
   assert.equal(ctx.calls.arc, 0, 'no dots in an empty world');
   assert.deepEqual(r, { terrainCells: 0 }, 'the ONLY change is the returned census');
-  // Fog scene: the painted colours are the pre-instrument ones,
+  // Fog scene: the painted colours are the current palette's,
   // cell for cell (shroud / dim land at height 3 / visible water).
+  // (mmdim #635 lifted the DIM ramp and the lowest FULL elevations;
+  // the census instrumentation still changes nothing painted.)
   const GW = 2, GH = 2;
   const fog = new Uint8Array([0, 1, 2, 2]);
   const terrain = new Uint8Array([0, 0, 1, 0]);
@@ -368,7 +370,7 @@ test('no behaviour change: renderMinimap draws exactly as before (the census is 
     terrain, heights, fog,
     nodes: [], buildings: [], entities: [], cam: null,
   });
-  assert.deepEqual(ctx2.fills, ['#05070a', '#2f4a26', '#2e6da8', '#3d6030'],
+  assert.deepEqual(ctx2.fills, ['#05070a', '#4e713b', '#3073b0', '#4d783c'],
     'shroud, explored land h3 (dim), visible water, visible land h0 — unchanged colours, unchanged order');
 });
 

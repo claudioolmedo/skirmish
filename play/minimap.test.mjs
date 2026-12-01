@@ -175,8 +175,8 @@ test('fog base: per-cell terrain under fog states (M7)', () => {
   // One base rect per cell, in row-major cell order.
   assert.equal(fills.length, GW * GH);
   assert.equal(fills[0].fill, '#05070a', 'unexplored = shroud');
-  assert.equal(fills[5 * GW + 5].fill, '#2e6da8', 'visible water');
-  assert.equal(fills[6 * GW + 6].fill, '#2f4a26', 'explored land at height 3 (dim)');
+  assert.equal(fills[5 * GW + 5].fill, '#3073b0', 'visible water');
+  assert.equal(fills[6 * GW + 6].fill, '#4e713b', 'explored land at height 3 (dim)');
   assert.deepEqual([fills[6 * GW + 6].x, fills[6 * GW + 6].y], [6, 6]);
 });
 
@@ -206,7 +206,7 @@ test('fog base: shallows (terrain 2, Water W1) render as lighter water', () => {
     nodes: [], buildings: [], entities: [], cam: null,
   });
   assert.equal(fills[5 * GW + 5].fill, '#6dadd8', 'visible shallows = light water');
-  assert.equal(fills[6 * GW + 6].fill, '#3d5a74', 'explored shallows = dim light water');
+  assert.equal(fills[6 * GW + 6].fill, '#5384a5', 'explored shallows = dim light water');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {

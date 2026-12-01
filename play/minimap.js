@@ -106,32 +106,44 @@ export const OBSTACLE_COLOR = '#232a20'; // wall cells read as dark blocks
 // M7 fog/terrain palette (VIS-10): unexplored is the black shroud;
 // land shades climb with elevation; explored-but-not-visible cells
 // draw in pre-dimmed variants (the minimap has no post-dim pass).
+//
+// mmdim (bot-loop #635): the DIM ramp is FULL veiled 25% toward the
+// main view's own veil colour #06080c (app.js veils explored ground
+// with rgba(6,8,12,0.48)) — same hue family, same dimming mechanism,
+// a lighter veil because a minimap cell is a ~1 px diamond and the
+// main view's 1.88:1 veiled land reads as black at that size. Every
+// DIM entry measures >= 2.5:1 vs the shroud (darkest: LAND_DIM[0]
+// 2.65:1) while staying ~55% of its FULL luminance, so explored
+// ground reads as dimmed terrain, not shroud and not live-visible.
+// The lowest FULL elevations were lifted to make that gap possible:
+// FULL LAND[0] at 2.80:1 left no room for a DIM both >= 2.5:1 and
+// visibly dimmer. Pinned by mmdim.test.mjs (floor + DIM < FULL).
 export const SHROUD_COLOR = '#05070a';
-export const MM_LAND = ['#3d6030', '#466b34', '#527a3c', '#5f8a46', '#6d9a52'];
-export const MM_LAND_DIM = ['#1e3019', '#22361c', '#284020', '#2f4a26', '#37542c'];
-export const MM_WATER = '#2e6da8';
-export const MM_WATER_DIM = '#1d3a56';
+export const MM_LAND = ['#4d783c', '#55813f', '#5d8a44', '#66944b', '#71a055'];
+export const MM_LAND_DIM = ['#3b5c30', '#416332', '#476a36', '#4e713b', '#567a43'];
+export const MM_WATER = '#3073b0';
+export const MM_WATER_DIM = '#265887';
 // Water W1 (MAP-08): shallows (terrain tag 2) — the main view's
 // lighter water, in full and pre-dimmed variants.
 export const MM_SHALLOWS = '#6dadd8';
-export const MM_SHALLOWS_DIM = '#3d5a74';
+export const MM_SHALLOWS_DIM = '#5384a5';
 // MAP03-B minimap colours (our own palette, matching the main
 // view's ground colours): dirt, sand, snow, ice, navigable
 // ice, beach, mangrove shallows — full and pre-dimmed variants.
 export const MM_DIRT = '#8a6b48';
-export const MM_DIRT_DIM = '#4a3a28';
+export const MM_DIRT_DIM = '#695239';
 export const MM_SAND = '#c2a878';
-export const MM_SAND_DIM = '#6e5c3a';
+export const MM_SAND_DIM = '#93805d';
 export const MM_SNOW = '#e8edf2';
-export const MM_SNOW_DIM = '#77808a';
+export const MM_SNOW_DIM = '#b0b4b9';
 export const MM_ICE = '#a8c8dc';
-export const MM_ICE_DIM = '#59707f';
+export const MM_ICE_DIM = '#8098a8';
 export const MM_ICE_NAV = '#8fbcd8';
-export const MM_ICE_NAV_DIM = '#4c6575';
+export const MM_ICE_NAV_DIM = '#6d8fa5';
 export const MM_BEACH = '#b8a06a';
-export const MM_BEACH_DIM = '#655737';
+export const MM_BEACH_DIM = '#8c7a53';
 export const MM_MANGROVE = '#67a07e';
-export const MM_MANGROVE_DIM = '#37543f';
+export const MM_MANGROVE_DIM = '#4f7a62';
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
 export const VIEWPORT_COLOR = 'rgba(255, 255, 255, 0.9)';
 export const SELECTED_COLOR = '#ffcf4d'; // matches the main view's selection gold

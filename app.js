@@ -400,6 +400,12 @@ const lockCursorEl = document.getElementById('lock-cursor');
 // (a refused request, an Esc exit) — the visible, one-click way
 // back into capture, instead of a silently windowed match.
 const captureOverlayEl = document.getElementById('capture-overlay');
+const captureOverlayTxt = document.getElementById('capture-overlay-txt');
+// The pan-state line (bot-loop #635): one small readout under
+// the pill naming the state that decides whether the arrow keys
+// pan (locked / chat-open / replay / paused / ended) —
+// syncPanState owns its text and visibility.
+const panStateEl = document.getElementById('pan-state');
 // Idle indicators (M4, INF-03): always-visible counts in the top bar;
 // clicking one does what the '.' / ',' keys do (SEL-08/09).
 const idleVilBtn = document.getElementById('idle-vil-btn');
@@ -1618,6 +1624,7 @@ function setDiplo(open) {
   if (!diploOverlay) return;
   diploOverlay.style.display = open ? 'flex' : 'none';
   if (open) refreshDiplo();
+  syncCaptureOverlay(); // the pill hides under this panel, returns when it closes
 }
 
 /// Score (INF-11): the live standings — every player's Age,
@@ -1643,6 +1650,7 @@ function setScore(open) {
   if (!scoreOverlay) return;
   scoreOverlay.style.display = open ? 'flex' : 'none';
   if (open) refreshScoreboard();
+  syncCaptureOverlay(); // the pill hides under this panel, returns when it closes
 }
 
 /// Technology Tree (INF-06): the full-screen research graph —
@@ -1767,6 +1775,7 @@ function setTechTree(open) {
   if (!techtreeOverlay) return;
   techtreeOverlay.style.display = open ? 'flex' : 'none';
   if (open) refreshTechTree();
+  syncCaptureOverlay(); // the pill hides under this panel, returns when it closes
 }
 
 /// Close the three live, non-pausing panels (Diplomacy, Score,
@@ -4199,6 +4208,7 @@ addEventListener('keydown', (e) => {
       closeChatInput();
     } else if (helpOverlay.style.display !== 'none') {
       helpOverlay.style.display = 'none';
+      syncCaptureOverlay(); // the pill returns with the help overlay closed
     } else if (diploOverlay && diploOverlay.style.display !== 'none') {
       setDiplo(false); // live panels are step-2 transient panels too
     } else if (scoreOverlay && scoreOverlay.style.display !== 'none') {
@@ -4679,9 +4689,12 @@ function applyKeys(now) {
 // elements sit above the canvas and take its pointer events —
 // permanently covered the top band, so the top edge never
 // panned; Claudio, 2026-10-19). The remaining gates are the
-// view's own: inside the window (leaving it clears the point), a
-// live match with no modal up — the lobby, room, loading and end
-// card all sit outside body.in-match, paused or ended matches.
+// view's own: inside the window (leaving it clamps the point
+// to the viewport edge while the match is live —
+// dropMouseClientPt below — so the pan keeps running unlocked,
+// instead of dying after one frame), a live match with no modal
+// up — the lobby, room, loading and end card all sit outside
+// body.in-match, paused or ended matches.
 const EDGE_MARGIN_PX = 6; // CSS px from the viewport edge
 const EDGE_PX_PER_FRAME = 14; // the pan keys' P, at 60 Hz
 let lastEdgeAt = null;
@@ -4702,6 +4715,27 @@ function applyEdgeScroll(now) {
     * (r.width ? canvas.width / r.width : 1);
   camOx += v.x * step;
   camOy += v.y * step;
+}
+
+// The pointer slipping out of a windowed, unlocked match used
+// to null the tracked point (the mouseleave / blur handlers in
+// main()), so edge-pan died after exactly one frame's step —
+// the last in-window mousemove — and never resumed until the
+// pointer came back. While the camera could still pan (a live,
+// ungated match), clamp the last point to the viewport edge
+// instead: the pan keeps running in the direction the cursor
+// left by. Anywhere the pan is gated (paused, ended, replay,
+// lobby, a panel up) the point is still dropped — there is
+// nothing to pan there.
+function dropMouseClientPt() {
+  if (mouseClientPt && !cameraPanGated()) {
+    mouseClientPt = {
+      x: Math.min(Math.max(mouseClientPt.x, 0), (window.innerWidth || 1) - 1),
+      y: Math.min(Math.max(mouseClientPt.y, 0), (window.innerHeight || 1) - 1),
+    };
+    return;
+  }
+  mouseClientPt = null;
 }
 
 // --- Fullscreen + pointer lock (2026-10-19; lock 2026-10-23) ---------------
@@ -4878,9 +4912,53 @@ let captureWanted = false;
 // request inside that window makes Chrome fire pointerlockerror
 // for the duplicate, which would flash the recovery pill.
 let lockRequestInFlight = false;
+// Edge-pan fix (bot-loop #635): a request made while the tab is
+// unfocused or backgrounded may NEVER settle — no grant, no
+// refusal, no pointerlockchange — and the guard above then
+// swallows every later pill click forever. A request still in
+// flight after LOCK_REQUEST_TIMEOUT_MS is treated as hung: the
+// guard is released so the next click can retry, and the pill
+// says so instead of silently staying up.
+const LOCK_REQUEST_TIMEOUT_MS = 5000;
+let lockRequestTimer = 0;
+// The last refusal reason, shown on the pill: '' while no
+// refusal is outstanding (a fresh request and a granted lock
+// both clear it).
+let lockRefusal = '';
+
+function clearLockRequestTimer() {
+  if (lockRequestTimer) { clearTimeout(lockRequestTimer); lockRequestTimer = 0; }
+}
+
+// The request is over, one way or another: release the guard
+// (and its watchdog) so the next click can try again.
+function endLockRequest() {
+  clearLockRequestTimer();
+  lockRequestInFlight = false;
+}
 
 function pointerLockSupported() {
   return !!(canvas && (canvas.requestPointerLock || canvas.webkitRequestPointerLock));
+}
+
+// A full-screen overlay or the open chat box sits ABOVE the pill
+// (overlays at z 40 vs the pill's z 30; the chat box is later in
+// the DOM at the same z) and swallows its clicks: with one of
+// them open the pill looks clickable but no click reaches it.
+// Hide the pill while any of them is open — it comes back the
+// moment the panel closes, because every panel close path
+// (setDiplo / setScore / setTechTree / setHelp / closeReport /
+// closeChatInput, and the Esc stack through them) re-runs
+// syncCaptureOverlay. The pause menu and end card are already
+// covered by the paused / matchEnded legs below and are listed
+// here too, so the pill never depends on a flag agreeing with
+// the panel's own display.
+function captureBlocked() {
+  if (chatInputOpen()) return true;
+  for (const el of [helpOverlay, pauseMenu, diploOverlay, scoreOverlay, techtreeOverlay, endOverlay, reportOverlay]) {
+    if (el && el.style && el.style.display !== 'none') return true;
+  }
+  return false;
 }
 
 // The pill shows exactly when capture is wanted, possible and
@@ -4891,12 +4969,44 @@ function pointerLockSupported() {
 // Deliberately NOT gated on `playing`: the start paths flip
 // .in-match and `playing` in their own orders, and the pill
 // must come up reliably when a start's capture was refused.
+// A refusal reason, when one is outstanding, rides on the
+// pill's own label: a stuck capture says why.
 function syncCaptureOverlay() {
   if (!captureOverlayEl) return;
   const show = captureWanted && !pointerLocked && pointerLockSupported()
     && !paused && !matchEnded
-    && document.body && document.body.classList.contains('in-match');
+    && document.body && document.body.classList.contains('in-match')
+    && !captureBlocked();
   captureOverlayEl.hidden = !show;
+  if (show && captureOverlayTxt) {
+    captureOverlayTxt.textContent = t('capture.click')
+      + (lockRefusal ? ' — ' + lockRefusal : '');
+  }
+  syncPanState();
+}
+
+// The pan-state line (bot-loop #635): one small, persistent
+// readout under the pill naming the state that decides whether
+// the arrow keys pan — locked / unlocked / chat-open / replay /
+// paused / ended — so a dead arrow key is diagnosable from the
+// screen instead of from the code. It only shows in a match;
+// syncCaptureOverlay refreshes it on every capture-relevant
+// transition (lock, fullscreen, pause, match end, panel open),
+// and the chat open/close paths refresh it through the same sync.
+function panStateText() {
+  if (pointerLocked) return t('panstate.locked');
+  if (chatInputOpen()) return t('panstate.chat');
+  if (playback) return t('panstate.replay');
+  if (paused) return t('panstate.paused');
+  if (matchEnded) return t('panstate.ended');
+  return t('panstate.unlocked');
+}
+
+function syncPanState() {
+  if (!panStateEl) return;
+  const inMatch = document.body && document.body.classList.contains('in-match');
+  panStateEl.hidden = !inMatch;
+  if (inMatch) panStateEl.textContent = panStateText();
 }
 
 function positionLockCursor() {
@@ -4921,7 +5031,8 @@ function syncPointerLock() {
     positionLockCursor();
   }
   if (lockCursorEl) lockCursorEl.hidden = !pointerLocked;
-  lockRequestInFlight = false;
+  if (pointerLocked) lockRefusal = '';
+  endLockRequest();
   syncCaptureOverlay();
 }
 
@@ -4946,16 +5057,29 @@ function requestGamePointerLock() {
     const fn = canvas.requestPointerLock || canvas.webkitRequestPointerLock;
     if (!fn) return;
     lockRequestInFlight = true;
+    lockRefusal = '';
+    // Watchdog (bot-loop #635): a promise that never settles
+    // must not swallow every later click — see
+    // LOCK_REQUEST_TIMEOUT_MS above.
+    if (lockRequestTimer) clearTimeout(lockRequestTimer);
+    lockRequestTimer = setTimeout(() => {
+      lockRequestTimer = 0;
+      if (!lockRequestInFlight) return;
+      lockRequestInFlight = false;
+      lockRefusal = t('capture.timeout');
+      syncCaptureOverlay();
+    }, LOCK_REQUEST_TIMEOUT_MS);
     const p = fn.call(canvas);
     if (p && p.then) {
       p.then(
-        () => { lockRequestInFlight = false; },
-        () => { lockRequestInFlight = false; syncCaptureOverlay(); });
+        () => { endLockRequest(); },
+        () => { endLockRequest(); lockRefusal = t('capture.refused'); syncCaptureOverlay(); });
     } else {
-      lockRequestInFlight = false;
+      endLockRequest();
     }
   } catch {
-    lockRequestInFlight = false;
+    endLockRequest();
+    lockRefusal = t('capture.refused');
     syncCaptureOverlay();
   }
 }
@@ -4964,7 +5088,8 @@ function requestGamePointerLock() {
 // the request is over; if the match still wants capture, the
 // pill is the standing retry.
 function onPointerLockError() {
-  lockRequestInFlight = false;
+  endLockRequest();
+  lockRefusal = t('capture.refused');
   syncCaptureOverlay();
 }
 
@@ -4976,12 +5101,15 @@ function exitGamePointerLock() {
   } catch { /* already out: nothing to do */ }
 }
 
-// Entering play (Claudio, 2026-10-23): fullscreen first, then
-// the lock. Called ONLY from user-gesture handlers: the solo
-// start, the room's Start button, Restart, Resume, the capture
-// pill, and clicks back into the game — the APIs demand a
-// gesture, and the match start itself (after the async load)
-// no longer has one.
+// Entering play (Claudio, 2026-10-23): lock first, then
+// fullscreen (bot-loop #635 — the order before this asked
+// fullscreen first, and requestFullscreen() consumes the
+// transient activation the lock request needed, so the lock was
+// refused and the pill stayed up after every click). Called ONLY
+// from user-gesture handlers: the solo start, the room's Start
+// button, Restart, Resume, the capture pill, and clicks back
+// into the game — the APIs demand a gesture, and the match
+// start itself (after the async load) no longer has one.
 //
 // The lock is deliberately NOT requested from this call when a
 // fullscreen transition is in flight: asking mid-transition was
@@ -5002,6 +5130,12 @@ function enterGameCapture() {
     // the transition settles (or it simply never fires if the
     // browser refuses fullscreen — windowed play, no hint).
     if (!fsHintAlreadyShown()) fsHintPending = true;
+    // Lock FIRST, inside this click's gesture: the lock works
+    // windowed, and fullscreen follows. A refused lock is
+    // retried windowed by the settled promise below, and a
+    // settled fullscreen transition re-takes the lock in
+    // onFullscreenChange if it is still not held.
+    requestGamePointerLock();
     const p = requestGameFullscreen();
     if (p && typeof p.then === 'function') {
       if (p.catch) p.catch(() => {});
@@ -7198,6 +7332,7 @@ function openChatInput() {
   els.box.hidden = false;
   els.input.value = '';
   els.input.focus();
+  syncCaptureOverlay(); // the open chat box covers the pill and swallows the keys
 }
 
 function closeChatInput() {
@@ -7205,6 +7340,7 @@ function closeChatInput() {
   if (!els) return;
   els.box.hidden = true;
   if (typeof els.input.blur === 'function') els.input.blur();
+  syncCaptureOverlay(); // the pill (and the pan-state line) return with the chat closed
 }
 
 function pushChatLine(name, text) {
@@ -9144,11 +9280,18 @@ async function main() {
       }
     });
   }
-  helpCloseX.addEventListener('click', () => { helpOverlay.style.display = 'none'; });
-  helpBtn.addEventListener('click', () => { helpOverlay.style.display = 'flex'; });
-  helpClose.addEventListener('click', () => { helpOverlay.style.display = 'none'; });
+  // The help overlay, through one funnel (bot-loop #635): the
+  // capture pill hides under it and must return when it closes,
+  // so every open/close path re-runs syncCaptureOverlay.
+  function setHelp(open) {
+    helpOverlay.style.display = open ? 'flex' : 'none';
+    syncCaptureOverlay();
+  }
+  helpCloseX.addEventListener('click', () => { setHelp(false); });
+  helpBtn.addEventListener('click', () => { setHelp(true); });
+  helpClose.addEventListener('click', () => { setHelp(false); });
   helpOverlay.addEventListener('click', (e) => {
-    if (e.target === helpOverlay) helpOverlay.style.display = 'none';
+    if (e.target === helpOverlay) setHelp(false);
   });
   restartBtn.addEventListener('click', () => {
     // Restart begins a fresh match in the mode checked in the menu.
@@ -9258,7 +9401,7 @@ async function main() {
 
   // The report / contribute overlay (pause-menu entry) and the
   // lobby's profile row (2026-10-24).
-  const closeReport = () => { if (reportOverlay) reportOverlay.style.display = 'none'; };
+  const closeReport = () => { if (reportOverlay) reportOverlay.style.display = 'none'; syncCaptureOverlay(); };
   if (reportBtn) reportBtn.addEventListener('click', () => {
     if (reportThanks) reportThanks.hidden = true;
     if (reportError) reportError.hidden = true;
@@ -9267,6 +9410,7 @@ async function main() {
       if (stored) reportName.value = stored;
     }
     if (reportOverlay) reportOverlay.style.display = 'flex';
+    syncCaptureOverlay(); // the pill hides under this panel
   });
   if (reportCloseBtn) reportCloseBtn.addEventListener('click', closeReport);
   if (reportCloseX) reportCloseX.addEventListener('click', closeReport);
@@ -12334,9 +12478,11 @@ async function main() {
     // sees every move the release can see.
     mouseWorld = eventWorld(e);
   });
-  document.addEventListener('mouseleave', () => {
-    mouseClientPt = null;
-  });
+  // Window blur keeps the old null: focus is gone, and the next
+  // mousemove re-seeds the point on return. Mouseleave clamps
+  // instead (dropMouseClientPt above): the window stays focused
+  // while the cursor slips out, and edge-pan must keep running.
+  document.addEventListener('mouseleave', dropMouseClientPt);
   addEventListener('blur', () => {
     mouseClientPt = null;
   });

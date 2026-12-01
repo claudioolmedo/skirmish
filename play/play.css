@@ -139,6 +139,27 @@ html, body {
 }
 #capture-overlay[hidden] { display: none; }
 
+/* Pan-state line (bot-loop #635): one small readout under the
+   capture pill naming the state that decides whether the arrow
+   keys pan. Same row language as the pill, quieter — it is a
+   diagnostic, not a call to action — and pointer-events:none so
+   it never swallows a click meant for the game. */
+#pan-state {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--beta-h) + 108px);
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 12, 6, 0.75);
+  color: #b8ad8f;
+  font: 500 12px/1.3 system-ui, sans-serif;
+  pointer-events: none;
+  white-space: nowrap;
+}
+#pan-state[hidden] { display: none; }
+
 /* Fullscreen exit pill: same layer as the click-to-capture pill
    (above the HUD, below the menus), fixed under the top bar at
    the right edge. app.js shows it only while fullscreen is
