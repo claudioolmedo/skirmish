@@ -4,10 +4,8 @@ Tree variety generator (bot-loop front 6, Claudio's order
 2026-10-28: "fazer vários tipos diferentes de árvores, para
 ficar mais parecido ao DE — todas as árvores são iguais").
 
-Derives three additional tree TYPES from our own pine art
-(web-preview/assets-original/nodes/tree-source.png, the same
-source tree_widen.py uses) so a forest mixes silhouettes the
-way DE forests do. Every variant keeps the closed front-1
+Derives three additional tree TYPES so a forest mixes silhouettes
+the way DE forests do. Every variant keeps the closed front-1
 contract: same 300x393 canvas, canopy spanning the full canvas
 width, single centre trunk/anchor — so the renderer draw math
 (TREE_H / TREE_WIDE, trunk anchor) is unchanged and every type
@@ -17,17 +15,31 @@ Types (renderer assigns one per tree deterministically from a
 position hash — see treeVariant in app.js):
   classic  tree.png (existing, from tree_widen.py — untouched)
   spire    one dominant tall pine + two small saplings low at
-           the sides; cooler, deeper green
-  broad    three near-equal pines in a row, flat-topped wall
-           of foliage (flank trunks masked, centre trunk owns
-           the anchor, exactly like widen()); warmer green
-  round    a dense, squat, rounded crown with a short trunk;
+           the sides; cooler, deeper green (derived from the
+           pine source, as before)
+  broad    a TRUE broadleaf tree — wide flat-topped canopy of
+           rounded leaf clusters on a short forking trunk
+           (own source art: tree-source-broad.png, generated
+           2026-11-30 in the pine's painterly style, white-keyed
+           and placed on the 300x393 canvas by /tmp/treeart-prep.py);
+           warmer green
+  round    a TRUE round dense-crown tree — one big spherical
+           crown of oak-like leaves on a single straight trunk
+           (own source art: tree-source-round.png, same origin;
+           the generated tall oval was re-proportioned to round
+           and its long trunk shortened to classic proportions);
            lighter yellow-green
+
+The 2026-10-28 broad/round were recompositions of the pine and
+read as pines at play size (probe treevariety-probe.md: silhouette
+IoU vs classic 0.77/0.73); the new broad/round are genuinely
+different species silhouettes from distinct source art.
 
 Each type also gets the two chop-damage stages, derived with
 the same thinning + notch recipe as tree_widen.py (same fixed
 seeds), so the tremble -> damage -> fall -> stump sequence is
-identical for every type.
+identical for every type. Per-type FOLIAGE_BOTTOM keeps thin()
+off the trunk (broad/round trunks start higher than the pine's).
 
 All transforms are deterministic and purely pixel-level
 processing of our own art — no new imagery. Re-run after
@@ -78,37 +90,29 @@ def spire(src):
     return tint(out, (0.82, 1.04, 1.18), 0.55)  # cooler/deeper
 
 
-def broad(src):
-    out = Image.new('RGBA', (W, H))
-    flank_full = src.resize((168, 362), Image.LANCZOS)
-    flank = foliage_only(flank_full)  # flank trunks masked away
-    out.alpha_composite(flank, (0, H - 362))
-    out.alpha_composite(flank, (W - 168, H - 362))
-    centre = src.resize((180, 378), Image.LANCZOS)
-    out.alpha_composite(centre, ((W - 180) // 2, 15))
-    return tint(out, (1.14, 1.08, 0.80), 0.50)  # warmer
+def broad(_src):
+    # Own source art (see module docstring); only the tone cast
+    # is baked here, as for spire.
+    return tint(Image.open(os.path.join(NODES, 'tree-source-broad.png')).convert('RGBA'),
+                (1.14, 1.08, 0.80), 0.50)  # warmer
 
 
-def round_tree(src):
-    out = Image.new('RGBA', (W, H))
-    main = foliage_only(src).resize((240, 300), Image.LANCZOS)
-    out.alpha_composite(main, (30, 0))
-    blob = foliage_only(src).resize((170, 212), Image.LANCZOS)
-    out.alpha_composite(blob, (-15, 105))
-    out.alpha_composite(blob, (W - 155, 105))
-    blob2 = foliage_only(src).resize((190, 238), Image.LANCZOS)
-    out.alpha_composite(blob2, (55, 120))
-    # Short trunk drawn last, only its lower stretch visible
-    # below the crown: the classic tree.png's own trunk strip
-    # (centre x 137-162, rows 300-393 — a known-good trunk).
-    classic = Image.open(os.path.join(NODES, 'tree.png')).convert('RGBA')
-    trunk = classic.crop((134, 300, 166, H)).resize((26, 93), Image.LANCZOS)
-    out.alpha_composite(trunk, (137, H - 93))
-    return tint(out, (1.06, 1.16, 0.88), 0.45)  # lighter
+def round_tree(_src):
+    # Own source art (see module docstring); only the tone cast
+    # is baked here, as for spire.
+    return tint(Image.open(os.path.join(NODES, 'tree-source-round.png')).convert('RGBA'),
+                (1.06, 1.16, 0.88), 0.45)  # lighter
 
 
 # Trunk x-ranges per type for the damage notch (centre trunk).
-TRUNKS = {'spire': (136, 164), 'broad': (136, 164), 'round': (138, 162)}
+# broad/round measured on the new source art (alpha mask, rows
+# 335-385); spire is the pine's trunk as before.
+TRUNKS = {'spire': (136, 164), 'broad': (131, 168), 'round': (139, 160)}
+
+# Lowest foliage row per type: thin() must not eat the trunk.
+# spire is the pine (305, as in tree_widen); broad/round measured
+# on the new source art.
+FOLIAGE_BOTTOMS = {'spire': 305, 'broad': 291, 'round': 302}
 
 
 def main():
@@ -120,12 +124,12 @@ def main():
         print(f'tree-{name}.png: {base.width}x{base.height}')
         x0, x1 = TRUNKS[name]
         rng = np.random.default_rng(20261020)
-        d1 = thin(base, 0.30, rng)
+        d1 = thin(base, 0.30, rng, bottom=FOLIAGE_BOTTOMS[name])
         d1 = notch(d1, x0, x0 + 13, 338, 376)
         d1.save(os.path.join(NODES, f'tree-{name}-dmg1.png'))
         print(f'tree-{name}-dmg1.png')
         rng = np.random.default_rng(20261021)
-        d2 = thin(base, 0.60, rng)
+        d2 = thin(base, 0.60, rng, bottom=FOLIAGE_BOTTOMS[name])
         d2 = notch(d2, x0, x0 + 21, 336, 380)
         d2 = notch(d2, x1 - 9, x1, 318, 340, pale=False)
         d2.save(os.path.join(NODES, f'tree-{name}-dmg2.png'))

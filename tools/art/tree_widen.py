@@ -60,11 +60,11 @@ def widen(src):
     return out
 
 
-def thin(img, frac, rng):
+def thin(img, frac, rng, bottom=FOLIAGE_BOTTOM):
     """Erase a deterministic share of the foliage pixels."""
     a = np.asarray(img).copy()
     foliage = (a[:, :, 3] > 8) & (np.arange(a.shape[0])[:, None]
-                                  < FOLIAGE_BOTTOM)
+                                  < bottom)
     # Patchy erosion: a coarse noise grid upsampled by repetition,
     # so whole tufts vanish instead of a uniform dither.
     gh, gw = a.shape[0] // 6 + 1, a.shape[1] // 6 + 1
