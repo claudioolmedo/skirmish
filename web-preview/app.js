@@ -12920,12 +12920,31 @@ const stumpSites = []; // {x, y, t0}
 const woodChips = []; // {x, y, vx, vy, t0, life, rot}
 let treeSim = null;
 
+// Deterministic per-position jitter in [0, 1): tint bucket,
+// variant, flip, scale, fall angle, wood-chip scatter. The mix
+// is a murmur3-style avalanche (two multiply/xorshift rounds)
+// over the quantized position + salt, so every output bit
+// depends on every input bit. The old body fed round(x*8) /
+// round(y*8) into a single multiply, and on cell centers both
+// quanta are ≡ 16 (mod 32) — the lattice aliasing collapsed the
+// output to [0, 0.5) only, so tint bucket 2 (cool) and tree
+// variants 2/3 (broad/round) NEVER occurred, every tree flipped
+// the same way, and the fall angle never covered the full circle
+// (bot-loop #632, measured buckets [9547, 4853, 0], variants
+// [7163, 7237, 0, 0] over the Tiny lattice). With this mix all 3
+// buckets and all 4 variants occur on the lattice with a roughly
+// even spread (treehash.test.mjs pins it). Presentation only: a
+// tree keeps its (new) type/tint deterministically from its
+// position; the sim, its state and the golden hash never see it.
 function treeHash(x, y, salt) {
-  let h = (Math.imul(Math.round(x * 8) + salt * 1013904223, 374761393)
-    + Math.imul(Math.round(y * 8), 668265263)) >>> 0;
-  h = (h ^ (h >> 13)) >>> 0;
-  h = Math.imul(h, 1274126177) >>> 0;
-  return ((h ^ (h >> 16)) >>> 0) / 4294967296;
+  let h = Math.imul(Math.round(x * 8) ^ Math.imul(salt + 1, 0x9E3779B1), 0x85EBCA6B);
+  h ^= Math.imul(Math.round(y * 8), 0xC2B2AE35);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85EBCA6B);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xC2B2AE35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 }
 
 // Fall direction (screen angle) for a tree at (x, y): away from
