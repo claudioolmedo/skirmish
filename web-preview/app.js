@@ -7773,8 +7773,15 @@ function connectToRoom() {
   const hostFlag = net.role === 'host' ? '&host=1' : '';
   const listedFlag = net.role === 'host' && slotSealed(net.guestSlot)
     ? '&listed=0' : '';
+  // Lobby-size: the host's connection also declares the room's
+  // map-size tag, so the directory can show it in the Map column
+  // (the same channel as &private=1 / &listed=0 — the relay never
+  // reads game frames, so the hello's mapSize cannot feed it; the
+  // guest's connection carries no tag and can never set it).
+  const sizeFlag = net.role === 'host'
+    ? `&mapSize=${normalizeMapSize(net.mapSize)}` : '';
   const wsUrl = RELAY_HTTP.replace(/^http/, 'ws')
-    + `/room/${encodeURIComponent(net.room)}?region=${encodeURIComponent(net.region)}${privFlag}${hostFlag}${listedFlag}`;
+    + `/room/${encodeURIComponent(net.room)}?region=${encodeURIComponent(net.region)}${privFlag}${hostFlag}${listedFlag}${sizeFlag}`;
   // The handlers answer only while this client is still the
   // room's connection (net.client === client): an auto-server
   // migration replaces the socket mid-lobby, and the stale

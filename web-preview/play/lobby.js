@@ -17,12 +17,19 @@
 // action bar (Play solo / Join Lobby / Create Lobby). The filter,
 // search and selection decisions live here, pure.
 
+// The map-size tag helpers live in netplay.js (MAP-02): the
+// directory entry carries the same normalized tag the 'start'
+// handshake carries, and the row renders it after the map name.
+import { normalizeMapSize, mapSizeLabel, mapSizeIsDefault } from './netplay.js';
+
 export const LOBBIES_REFRESH_MS = 5000;
 export const MAX_LOBBY_ROWS = 50;
 
 /// The one map every room plays today. The table's Map column is
 /// this honest constant — when more maps exist the room will carry
-/// its own and this becomes a fallback.
+/// its own and this becomes a fallback. A room's SIZE rides
+/// separately (entry.mapSize, normalized in parseLobbies) and the
+/// row appends it after this name, never replacing it.
 export const LOBBY_MAP_NAME = 'Arabia';
 
 /// Ping quality bands, for the colored square beside a ping (in
@@ -44,11 +51,13 @@ export function pingQuality(ms) {
 const ROOM_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /// Validate + normalize one GET /lobbies payload. Returns
-/// { open: [{ room, region, players: 1, createdAt, locked }], inProgress }
+/// { open: [{ room, region, players: 1, createdAt, locked, mapSize }], inProgress }
 /// or null when the payload is not directory-shaped at all.
 /// Individual junk entries are dropped, never trusted: probe rooms
 /// are not games, and "open" in a 1v1 world means exactly one seat
-/// is taken.
+/// is taken. mapSize is the room's normalized size tag (0 Tiny …
+/// 4 Huge); a missing or junk tag reads as Tiny, the default —
+/// old directory entries carry no size at all.
 export function parseLobbies(json) {
   if (!json || typeof json !== 'object' || !Array.isArray(json.open)) {
     return null;
@@ -68,6 +77,7 @@ export function parseLobbies(json) {
       // flagged locked, never hidden. Only a literal true counts;
       // the password itself is never in the directory.
       locked: e.locked === true,
+      mapSize: normalizeMapSize(e.mapSize),
     });
   }
   open.sort((a, b) => a.createdAt - b.createdAt);
@@ -92,13 +102,20 @@ export function lobbyRowModel(entry, { regionName, pingMs, strings = null } = {}
   const name = regionName || entry.region || (strings && strings.unknownServer) || 'Unknown server';
   const locked = entry.locked === true;
   const ms = typeof pingMs === 'number' && Number.isFinite(pingMs) ? pingMs : null;
+  // Lobby-size: a non-default size reads after the map name, the
+  // same rule as the room card (roomConfigText) — a default Tiny
+  // room reads exactly as before, just 'Arabia'.
+  const mapName = (strings && strings.mapName) || LOBBY_MAP_NAME;
+  const mapText = mapSizeIsDefault(entry.mapSize)
+    ? mapName
+    : `${mapName} · ${mapSizeLabel(entry.mapSize)}`;
   return {
     room: entry.room,
     region: entry.region,
     title: lobbyTitle(name, strings && strings.titleFmt),
     server: name,
     playersText: `${entry.players}/2`,
-    mapText: (strings && strings.mapName) || LOBBY_MAP_NAME,
+    mapText,
     pingMs: ms,
     pingText: ms !== null ? `${Math.round(ms)} ms` : '…',
     quality: pingQuality(ms),
