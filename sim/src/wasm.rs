@@ -2738,6 +2738,14 @@ impl WasmSim {
             }
         }
         out.sort_unstable();
+        // tech_mask_of already sets the age-advancement bits
+        // (Feudal 1 / Castle 14 / Imperial 18) while the player
+        // stands in or past that age, so the pushes above repeat
+        // tags the mask scan already collected — without this
+        // dedup the end screen listed e.g. "Feudal Age, Feudal
+        // Age" for every Feudal+ player (bot-loop #646, confirmed
+        // live: "Opponent: Loom, Feudal Age, Feudal Age").
+        out.dedup();
         out
     }
 
