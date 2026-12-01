@@ -146,3 +146,67 @@ fn a2ground_reissue_different_point_still_resets_strike_state() {
         "different-point re-issue must reset the reload tick"
     );
 }
+
+/// Chase-freeze twin for AttackGround (chasefreeze build): the
+/// Mangonel staged OUT of its firing band must walk into the band
+/// before it can fire, and `apply_attack_ground` wipes `e.order`
+/// on EVERY issue exactly like `apply_attack` — so a re-issue
+/// every tick starves the walk the same way. Fixed behaviour: the
+/// weapon closes into the band and fires (stones > 0 inside
+/// 12,000 ticks, vs the single-order control). Pristine
+/// behaviour: 0 stones — it never moves.
+fn staged_far(sim: &mut Sim) -> (I16F16, I16F16) {
+    // First unblocked land cell on column x=60, 15–25 tiles south
+    // of the (60, 60) impact cell.
+    for gy in 75..=85 {
+        if !sim.grid().is_blocked(60, gy) {
+            let (x, y) = sim.grid().cell_center(60, gy);
+            sim.entities.push(Entity::spawned(
+                MANGO_ID,
+                EntityKind::Mangonel,
+                OWNER_PLAYER,
+                x,
+                y,
+            ));
+            return sim.grid().cell_center(60, 60);
+        }
+    }
+    panic!("staging: no free land cell 15–25 tiles south of (60, 60)");
+}
+
+fn count_stones_far(reissue_every: Option<u64>, ticks: u64) -> usize {
+    let mut sim = Sim::new(7);
+    let (px, py) = staged_far(&mut sim);
+    sim.push_command(Command::AttackGround { entity: MANGO_ID, x: px, y: py });
+    let mut stones = 0usize;
+    let mut prev_len = 0usize;
+    for t in 0..ticks {
+        sim.tick();
+        if let Some(n) = reissue_every {
+            if t > 0 && t % n == 0 {
+                sim.push_command(Command::AttackGround { entity: MANGO_ID, x: px, y: py });
+            }
+        }
+        let len = sim.projectiles().len();
+        if len > prev_len {
+            stones += len - prev_len;
+        }
+        prev_len = len;
+    }
+    stones
+}
+
+#[test]
+fn a2ground_chasefreeze_every_tick_reissue_still_closes_and_fires() {
+    let control = count_stones_far(None, 12_000);
+    assert!(
+        control > 0,
+        "staging: single-order Mangonel fired 0 stones in 12,000 ticks from 15+ tiles out"
+    );
+    let reissued = count_stones_far(Some(1), 12_000);
+    println!("GROUND every-tick: control stones={control} reissued stones={reissued} over 12,000 ticks");
+    assert!(
+        reissued > 0,
+        "every-tick re-issue froze the Mangonel's chase: 0 stones in 12,000 ticks (control fired {control})"
+    );
+}

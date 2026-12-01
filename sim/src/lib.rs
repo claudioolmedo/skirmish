@@ -8659,12 +8659,40 @@ impl Sim {
         // indefinitely (measured: re-issue every 30 ticks, zero
         // damage in 18,000 ticks). A re-issue naming a DIFFERENT
         // target resets the strike state exactly as before.
+        //
+        // Chasefreeze (bot-loop, 2026-11-30): a re-issue naming
+        // the attacker's CURRENT target also keeps the
+        // combat-installed chase move order. The A2 fix preserved
+        // the strike state but left the `e.order = None` wipe, so
+        // a re-issue every tick starved the CHASE the way pre-A2
+        // re-issue starved the STRIKE: the tick order is commands
+        // (phase 1, which applies this wipe) -> movement (phase
+        // 2, which consumes the wiped order — the unit stands
+        // still) -> combat (phase 3, which re-installs the chase
+        // move order, wiped again by the next tick's command).
+        // Measured: Scout vs sheep from spawn, re-issue every
+        // tick, zero movement in 60,000 ticks. Keeping the order
+        // is safe: any order held under an attack target is
+        // combat-installed — every explicit-order entry point
+        // (move, attack-move, patrol, tasks) clears combat first,
+        // and the per-tick installers (standing-order resume,
+        // patrol advance, defensive return, auto-explore) all skip
+        // fighting units — and the combat phase re-evaluates the
+        // order's freshness every tick via its own `need` tests,
+        // so a stale preserved order is replaced the same tick.
+        // A re-issue naming a DIFFERENT target wipes the order
+        // exactly as before.
         let same_target = self.entities[idx].attack_target == Some(target);
         let (strike_tick, next_attack_tick, attack_engaged) = if same_target {
             let e = &self.entities[idx];
             (e.strike_tick, e.next_attack_tick, e.attack_engaged)
         } else {
             (None, 0, false)
+        };
+        let preserved_order = if same_target {
+            self.entities[idx].order.clone()
+        } else {
+            None
         };
         let e = &mut self.entities[idx];
         e.task = Task::Idle;
@@ -8673,7 +8701,7 @@ impl Sim {
         e.task_dropoff = None;
         e.auto_explore = false;
         e.auto_target = None;
-        e.order = None;
+        e.order = preserved_order;
         e.attack_target = Some(target);
         e.attack_building = None;
         e.attack_point = None;
@@ -8708,12 +8736,32 @@ impl Sim {
         // `apply_attack`'s same-target rule — a re-issue naming
         // the building already under attack keeps the strike
         // state; any other target resets it as before.
+        //
+        // Chasefreeze (bot-loop, 2026-11-30): the building twin
+        // of `apply_attack`'s chase starvation — the same wipe
+        // (`e.order = None`) on every issue, the same tick order
+        // (commands -> movement -> combat, which re-installs the
+        // chase), so a re-issue every tick pinned the attacker at
+        // its spawn forever. Probed: Militia vs opponent
+        // Barracks 28 tiles out, re-issue every tick, Barracks
+        // undamaged after 3,600 ticks while the single-order
+        // control dented it 1200 -> 1088. A same-building
+        // re-issue therefore keeps the combat-installed chase
+        // move order too, for the same reason as `apply_attack`
+        // (any order held under an attack target is
+        // combat-installed; the building step re-evaluates its
+        // freshness every tick); any other target wipes it.
         let same_building = self.entities[idx].attack_building == Some(building);
         let (strike_tick, next_attack_tick, attack_engaged) = if same_building {
             let e = &self.entities[idx];
             (e.strike_tick, e.next_attack_tick, e.attack_engaged)
         } else {
             (None, 0, false)
+        };
+        let preserved_order = if same_building {
+            self.entities[idx].order.clone()
+        } else {
+            None
         };
         let e = &mut self.entities[idx];
         e.task = Task::Idle;
@@ -8722,7 +8770,7 @@ impl Sim {
         e.task_dropoff = None;
         e.auto_explore = false;
         e.auto_target = None;
-        e.order = None;
+        e.order = preserved_order;
         e.attack_target = None;
         e.attack_building = Some(building);
         e.attack_point = None;
@@ -8789,12 +8837,32 @@ impl Sim {
         // 10 (measured by probe on the pristine tree). A re-issue
         // naming a DIFFERENT point resets the strike state
         // exactly as before.
+        //
+        // Chasefreeze (bot-loop, 2026-11-30): the ground twin
+        // of `apply_attack`'s chase starvation — the same wipe
+        // (`e.order = None`) on every issue, the same tick order
+        // (commands -> movement -> combat, which re-installs the
+        // chase), so a re-issue every tick pinned the weapon at
+        // its staging point forever. Probed: Mangonel staged
+        // 15+ tiles out of its firing band, re-issue every tick,
+        // 0 stones in 12,000 ticks while the single-order control
+        // fired 32. A same-point re-issue therefore keeps the
+        // combat-installed chase move order too, for the same
+        // reason as `apply_attack` (any order held under an
+        // attack point is combat-installed; the ground step
+        // re-evaluates its freshness every tick); a DIFFERENT
+        // point wipes it exactly as before.
         let same_point = self.entities[idx].attack_point == Some((x, y));
         let (strike_tick, next_attack_tick, attack_engaged) = if same_point {
             let e = &self.entities[idx];
             (e.strike_tick, e.next_attack_tick, e.attack_engaged)
         } else {
             (None, 0, false)
+        };
+        let preserved_order = if same_point {
+            self.entities[idx].order.clone()
+        } else {
+            None
         };
         let e = &mut self.entities[idx];
         e.task = Task::Idle;
@@ -8803,7 +8871,7 @@ impl Sim {
         e.task_dropoff = None;
         e.auto_explore = false;
         e.auto_target = None;
-        e.order = None;
+        e.order = preserved_order;
         e.attack_target = None;
         e.attack_building = None;
         e.attack_point = Some((x, y));

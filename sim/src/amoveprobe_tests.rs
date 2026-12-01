@@ -599,3 +599,64 @@ fn explicit_attack_tc_footprint_engages() {
         report(&m)
     );
 }
+
+/// Chase-freeze twin for AttackBuilding (chasefreeze build):
+/// `issue_attack_building` wipes `e.order` on EVERY issue
+/// exactly like `apply_attack`, and `attack_building_step`
+/// re-installs the chase in the combat phase — so a re-issue
+/// every tick starves the walk to the building the same way.
+/// Probe: Militia ordered onto an opponent Barracks 28 tiles
+/// out. Fixed behaviour: the Militia closes in and damages the
+/// Barracks inside TICKS ticks, matching the single-order
+/// control. Pristine behaviour: it never moves and the Barracks
+/// stays at full HP.
+fn building_chase_damage(reissue_every_tick: bool) -> (f64, f64, (f64, f64)) {
+    let mut sim = Sim::new(42);
+    let (cx, cy) = clear_land_spot(&sim);
+    let anchor = (cx - 1, cy - 1);
+    let b = placed_barracks(&sim, 9_710, OWNER_OPPONENT, anchor);
+    let (bx, by) = (b.pos_x, b.pos_y);
+    let hp0 = f(b.hp);
+    sim.buildings.push(b);
+    for dy in 0..3u32 {
+        for dx in 0..3u32 {
+            sim.grid.set_dynamic(anchor.0 + dx, anchor.1 + dy, true);
+        }
+    }
+    spawn(
+        &mut sim,
+        ATK,
+        EntityKind::Militia,
+        OWNER_PLAYER,
+        bx - I16F16::from_num(28),
+        by,
+    );
+    for t in 0..TICKS {
+        if reissue_every_tick || t == 0 {
+            if sim.can_attack_building(ATK, 9_710) {
+                sim.push_command(Command::AttackBuilding { entity: ATK, building: 9_710 });
+            }
+        }
+        sim.tick();
+    }
+    let hp_end = f(sim.buildings().iter().find(|b| b.id == 9_710).unwrap().hp);
+    let a = ent(&sim, ATK);
+    (hp0, hp_end, (f(a.pos_x), f(a.pos_y)))
+}
+
+#[test]
+fn chasefreeze_attack_building_every_tick_reissue_still_closes_and_damages() {
+    let (hp0, hp_control, end_control) = building_chase_damage(false);
+    println!("BUILDING control (single order): barracks_hp {hp0:.0} -> {hp_control:.0}, attacker ended at ({:.1},{:.1})", end_control.0, end_control.1);
+    assert!(
+        hp_control < hp0,
+        "staging: single-order Militia never damaged the Barracks in {TICKS} ticks"
+    );
+    let (_, hp_reissued, end_reissued) = building_chase_damage(true);
+    println!("BUILDING every-tick: barracks_hp {hp0:.0} -> {hp_reissued:.0}, attacker ended at ({:.1},{:.1})", end_reissued.0, end_reissued.1);
+    assert!(
+        hp_reissued < hp0,
+        "every-tick re-issue froze the building chase: Barracks undamaged after {TICKS} ticks (control took it to {hp_control:.0}; attacker ended at ({:.1},{:.1}))",
+        end_reissued.0, end_reissued.1
+    );
+}
