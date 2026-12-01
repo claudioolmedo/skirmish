@@ -1851,7 +1851,11 @@ function renderEndStats() {
     set(`end-stats-you-${row}`, you[i]);
     set(`end-stats-foe-${row}`, foe[i]);
   });
-  const names = (owner) => sim.researched_techs_for(owner)
+  // The wasm Vec<u32> arrives as a Uint32Array, whose .map coerces the
+  // name strings back to numbers (→ 0, then filtered out): the list read
+  // "—" even with Loom researched (bot-loop #640–#644, sim probe proved
+  // the mask itself correct). Materialise a plain Array first.
+  const names = (owner) => Array.from(sim.researched_techs_for(owner))
     .map((tag) => TECH_NAME[tag])
     .filter(Boolean)
     .join(', ');
