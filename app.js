@@ -13094,7 +13094,17 @@ function treeStageImage(frac, variant = 0) {
 // the falling animation.
 function drawTreeImage(im, sx, sy, wx, wy, opts = {}) {
   const h = TREE_H * camS * (opts.scale ?? 1);
-  const w = h * (im.naturalWidth / im.naturalHeight) * TREE_WIDE;
+  // A tinted tree arrives as an offscreen canvas (treeTinted bakes
+  // the warm/cool tint into one), and a canvas has no
+  // naturalWidth/naturalHeight — reading them gives undefined, so
+  // w came out NaN and the 2D context silently ignored the
+  // drawImage (a call with a non-finite numeric argument must be
+  // ignored per spec): the tree drew its shadow and amount bar but
+  // no sprite (bot-loop #630/#631, invisible trees). Read the
+  // canvas's own size when there is no natural size — the same
+  // canvas-aware read drawUnitPose and normalizeDrawImageCall
+  // already use.
+  const w = h * ((im.naturalWidth || im.width) / (im.naturalHeight || im.height)) * TREE_WIDE;
   ctx.save();
   ctx.translate(sx + (opts.ox || 0), sy);
   if (opts.rot) ctx.rotate(opts.rot);

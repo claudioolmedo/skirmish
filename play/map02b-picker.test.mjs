@@ -1,8 +1,8 @@
-// MAP-02 second slice — Lobby map-size picker wiring pins.
+// MAP-02 fourth slice — Lobby map-size picker wiring pins.
 // Run from web-preview/play/:
 //   node --test map02b-picker.test.mjs
 //
-// The picker (Tiny / Small / Medium / Large, default Tiny) lives in the
+// The picker (Tiny / Small / Medium / Large / Huge, default Tiny) lives in the
 // Lobby create panel and rides the same plumbing the victory
 // settings and the team assignment ride: createGame reads it
 // into net.mapSize, the 'start' handshake carries it to the
@@ -12,7 +12,7 @@
 // default rooms, default replays and default room summaries read
 // exactly as before. The options name the base dimension too
 // (DE shows it since update 107882); the room summary keeps
-// the bare name ("· Medium", "· Large").
+// the bare name ("· Medium", "· Large", "· Huge").
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,47 +41,52 @@ function fnBody(sig) {
 
 // ------------------------------------------------------------ picker markup
 
-test('the create panel offers Tiny / Small / Medium / Large, default Tiny', () => {
+test('the create panel offers Tiny / Small / Medium / Large / Huge, default Tiny', () => {
   assert.ok(indexHtml.includes('id="create-map-size"'), 'picker select exists');
   assert.ok(indexHtml.includes('<option value="0" selected>Tiny (120×120)</option>'), 'Tiny is the default');
   assert.ok(indexHtml.includes('<option value="1">Small (144×144)</option>'), 'Small offered');
   assert.ok(indexHtml.includes('<option value="2">Medium (168×168)</option>'), 'Medium offered');
   assert.ok(indexHtml.includes('<option value="3">Large (200×200)</option>'), 'Large offered');
+  assert.ok(indexHtml.includes('<option value="4">Huge (240×240)</option>'), 'Huge offered');
   assert.ok(indexHtml.includes('id="set-map-size-name"'), 'picker row has its label span');
   // The Map row itself stays the fixed fact it was: Arabia only.
   assert.ok(indexHtml.includes('id="set-map-value">Arabia</span>'), 'Map stays Arabia');
   // The dimensions are the MAP-02 table's own (research-de/
   // map02-sizes-scaling.md): Tiny 120, Small 144, Medium 168,
-  // Large 200. The summary label stays the bare name — see the
-  // room-summary test below ("· Medium", "· Large", no dimension).
+  // Large 200, Huge 240. The summary label stays the bare name — see the
+  // room-summary test below ("· Medium", "· Large", "· Huge", no dimension).
 });
 
 // ------------------------------------------------------------ size helpers
 
-test('normalizeMapSize: tags 0–3 pass, junk falls back to Tiny', () => {
+test('normalizeMapSize: tags 0–4 pass, junk falls back to Tiny', () => {
   assert.equal(normalizeMapSize(0), 0);
   assert.equal(normalizeMapSize(1), 1);
   assert.equal(normalizeMapSize(2), 2);
   assert.equal(normalizeMapSize(3), 3);
+  assert.equal(normalizeMapSize(4), 4);
   assert.equal(normalizeMapSize('1'), 1, 'select values arrive as strings');
   assert.equal(normalizeMapSize('2'), 2);
   assert.equal(normalizeMapSize('3'), 3);
+  assert.equal(normalizeMapSize('4'), 4);
   assert.equal(normalizeMapSize(undefined), 0);
   assert.equal(normalizeMapSize(null), 0);
   assert.equal(normalizeMapSize('tiny'), 0);
-  assert.equal(normalizeMapSize(4), 0, 'no size carries tag 4 yet');
+  assert.equal(normalizeMapSize(5), 0, 'no size carries tag 5 yet');
   assert.equal(normalizeMapSize(-1), 0);
   assert.equal(normalizeMapSize(1.5), 0, 'fractional tag');
-  assert.deepEqual(MAP_SIZE_LABELS, ['Tiny', 'Small', 'Medium', 'Large']);
+  assert.deepEqual(MAP_SIZE_LABELS, ['Tiny', 'Small', 'Medium', 'Large', 'Huge']);
   assert.equal(mapSizeIsDefault(0), true);
   assert.equal(mapSizeIsDefault(1), false);
   assert.equal(mapSizeIsDefault(2), false);
   assert.equal(mapSizeIsDefault(3), false);
+  assert.equal(mapSizeIsDefault(4), false);
   assert.equal(mapSizeIsDefault('junk'), true, 'junk reads default');
   assert.equal(mapSizeLabel(0), 'Tiny');
   assert.equal(mapSizeLabel(1), 'Small');
   assert.equal(mapSizeLabel(2), 'Medium');
   assert.equal(mapSizeLabel(3), 'Large');
+  assert.equal(mapSizeLabel(4), 'Huge');
   assert.equal(mapSizeLabel(9), 'Tiny', 'unknown tag labels Tiny');
 });
 
@@ -185,6 +190,8 @@ test('the room summary names a non-default size and stays silent on Tiny', () =>
   assert.ok(medium.includes('Medium'), 'a Medium room names its size');
   const large = roomConfigText({ mapSize: 3, mapSizeLabel: 'Large' });
   assert.ok(large.includes('Large'), 'a Large room names its size');
+  const huge = roomConfigText({ mapSize: 4, mapSizeLabel: 'Huge' });
+  assert.ok(huge.includes('Huge'), 'a Huge room names its size');
   const small = roomConfigText({ mapSize: 1, mapSizeLabel: 'Small' });
   assert.ok(small.includes('Small'), 'a Small room names its size');
   assert.ok(appJs.includes('mapSize: normalizeMapSize(net.mapSize), // MAP-02'),
