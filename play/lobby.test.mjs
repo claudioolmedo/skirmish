@@ -28,6 +28,7 @@ test('parseLobbies accepts a well-formed directory payload', () => {
   assert.equal(parsed.open[1].room, 'abc123def4');
   assert.deepEqual(parsed.open[0], {
     room: 'zzz999yyyy', region: 'weur', players: 1, createdAt: 1000, locked: false,
+    mapSize: 0,
   });
 });
 
@@ -142,6 +143,52 @@ test('parseLobbies keeps the M10 locked flag — strictly boolean', () => {
   assert.equal(parsed.open[1].locked, false);
   // Anything but a literal true is not a lock (and never a password).
   assert.equal(parsed.open[2].locked, false);
+});
+
+// Lobby-size: the directory entry carries the room's map-size
+// tag, normalized the same way the 'start' handshake normalizes
+// it — a missing or junk tag reads as Tiny, the default.
+test('parseLobbies carries the map size; missing or junk reads Tiny', () => {
+  const parsed = parseLobbies({
+    open: [
+      { room: 'large0001', region: 'wnam', players: 1, createdAt: 1, mapSize: 3 },
+      { room: 'tiny00001', region: 'weur', players: 1, createdAt: 2 },
+      { room: 'junk00001', region: 'sam', players: 1, createdAt: 3, mapSize: 'huge' },
+      { room: 'big000001', region: 'apac', players: 1, createdAt: 4, mapSize: 9 },
+      { room: 'neg000001', region: 'oc', players: 1, createdAt: 5, mapSize: -1 },
+      { room: 'huge00001', region: 'eeur', players: 1, createdAt: 6, mapSize: 4 },
+    ],
+    inProgress: 0,
+  });
+  assert.deepEqual(parsed.open.map((g) => g.mapSize), [3, 0, 0, 0, 0, 4]);
+});
+
+test('lobbyRowModel reads the size after the map name — Tiny adds nothing', () => {
+  const opts = { regionName: 'North America West', pingMs: 46 };
+  const tiny = lobbyRowModel(
+    { room: 'tiny00001', region: 'wnam', players: 1, createdAt: 7, mapSize: 0 }, opts);
+  assert.equal(tiny.mapText, 'Arabia');
+  const missing = lobbyRowModel(
+    { room: 'tiny00001', region: 'wnam', players: 1, createdAt: 7 }, opts);
+  assert.equal(missing.mapText, 'Arabia');
+  const large = lobbyRowModel(
+    { room: 'large0001', region: 'wnam', players: 1, createdAt: 7, mapSize: 3 }, opts);
+  assert.equal(large.mapText, 'Arabia · Large');
+  const medium = lobbyRowModel(
+    { room: 'med000001', region: 'wnam', players: 1, createdAt: 7, mapSize: 2 }, opts);
+  assert.equal(medium.mapText, 'Arabia · Medium');
+  const huge = lobbyRowModel(
+    { room: 'huge00001', region: 'wnam', players: 1, createdAt: 7, mapSize: 4 }, opts);
+  assert.equal(huge.mapText, 'Arabia · Huge');
+  // Junk normalizes to Tiny — never to an accidental larger map.
+  const junk = lobbyRowModel(
+    { room: 'junk00001', region: 'wnam', players: 1, createdAt: 7, mapSize: 9 }, opts);
+  assert.equal(junk.mapText, 'Arabia');
+  // A localized map name keeps its size suffix the same way.
+  const localized = lobbyRowModel(
+    { room: 'large0001', region: 'wnam', players: 1, createdAt: 7, mapSize: 3 },
+    { ...opts, strings: { mapName: 'Arábia' } });
+  assert.equal(localized.mapText, 'Arábia · Large');
 });
 
 test('lobbyRowModel carries the lock marker for locked rooms', () => {
