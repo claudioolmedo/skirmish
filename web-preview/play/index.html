@@ -217,6 +217,13 @@
      never see it: windowed play, no nagging. -->
 <button id="capture-overlay" type="button" hidden><span id="capture-overlay-txt">Click to capture the mouse</span></button>
 
+<!-- Pan-state line (bot-loop #635): one small readout under the
+     pill naming the state that decides whether the arrow keys
+     pan (locked / chat-open / replay / paused / ended), so a dead
+     arrow key is diagnosable from the screen. app.js
+     (syncPanState) owns its text; it only shows in a match. -->
+<div id="pan-state" hidden></div>
+
 <!-- Fullscreen exit pill: the obvious way OUT of fullscreen — a
      labelled ✕ button under the top bar, shown by app.js
      (syncFullscreenUi) only while fullscreen is active. Same
