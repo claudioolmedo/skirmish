@@ -144,6 +144,50 @@ export const MM_BEACH = '#b8a06a';
 export const MM_BEACH_DIM = '#8c7a53';
 export const MM_MANGROVE = '#67a07e';
 export const MM_MANGROVE_DIM = '#4f7a62';
+// G6 tonal detail (bot-loop graphics queue): the main view's ground
+// carries a deterministic per-cell tone (groundHash in app.js: fine
+// grain + coarse patch), but the minimap painted every land cell of
+// an elevation level in ONE flat colour, so the minimap read as flat
+// colour areas while the world itself is textured. When the caller
+// passes `tonal: true` (app.js passes Q.groundDetail — LOW sheds it,
+// like every cosmetic pass), each terrain cell is shaded by a
+// bounded per-cell factor from the same hash family: fine grain
+// (salt 5) picks one of four factors in [0.90, 1.10], and a coarse
+// 4x4 patch term (salt 9) can shift it one step. The SAME factor
+// applies to a cell's FULL and DIM variants, so dimmed explored
+// ground stays dimmer than its live colour (factor ratio preserves
+// the ~0.55 DIM/FULL luminance gap). Shroud cells are never toned.
+// Without `tonal`, rendering is byte-identical to the pre-G6 pass —
+// the headless palette pins (mmdim etc.) rely on that.
+export const MM_TONE_FACTORS = [0.90, 0.96, 1.03, 1.10];
+export function mmToneHash(gx, gy, salt) {
+  let h = Math.imul((gx + 1) ^ Math.imul(salt + 1, 0x9E3779B1), 0x85EBCA6B);
+  h ^= Math.imul(gy + 1, 0xC2B2AE35);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85EBCA6B);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xC2B2AE35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+const mmToneCache = new Map();
+export function mmToneColor(hex, gx, gy) {
+  let idx = Math.min(3, Math.floor(mmToneHash(gx, gy, 5) * 4));
+  const patch = mmToneHash(gx >> 2, gy >> 2, 9);
+  if (patch > 0.78 && idx < 3) idx += 1;
+  else if (patch < 0.22 && idx > 0) idx -= 1;
+  const key = `${hex}|${idx}`;
+  let out = mmToneCache.get(key);
+  if (out) return out;
+  const f = MM_TONE_FACTORS[idx];
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+  const gg = Math.min(255, Math.round(((n >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((n & 255) * f));
+  out = `rgb(${r},${gg},${b})`;
+  mmToneCache.set(key, out);
+  return out;
+}
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
 export const VIEWPORT_COLOR = 'rgba(255, 255, 255, 0.9)';
 export const SELECTED_COLOR = '#ffcf4d'; // matches the main view's selection gold
@@ -190,6 +234,9 @@ function drawDiamond(ctx, g, cxWorld, cyWorld, halfWorld, fill) {
  *                        // player color; lifetime/blink are the
  *                        // caller's (play/alerts.js, 6 s adopted)
  *   cam:       { s, ox, oy, viewW, viewH } | null,  // null = no viewport rect
+ *   tonal:     boolean — G6 per-cell tonal variation on the terrain
+ *              pass (caller passes its ground-detail quality flag;
+ *              absent/false keeps the flat palette exactly)
  * }
  *
  * Draw order: ground diamond, obstacle cells, nodes, buildings,
@@ -242,20 +289,24 @@ export function renderMinimap(ctx, g, state) {
         for (let gx = 0; gx < gridW; gx++) {
           const i = gy * gridW + gx;
           const f = state.fog[i];
-          if (f === 0) ctx.fillStyle = SHROUD_COLOR;
-          else if (state.terrain[i] === 1) ctx.fillStyle = f === 2 ? MM_WATER : MM_WATER_DIM;
-          else if (state.terrain[i] === 2) ctx.fillStyle = f === 2 ? MM_SHALLOWS : MM_SHALLOWS_DIM;
-          else if (state.terrain[i] === 3) ctx.fillStyle = f === 2 ? MM_DIRT : MM_DIRT_DIM;
-          else if (state.terrain[i] === 4) ctx.fillStyle = f === 2 ? MM_SAND : MM_SAND_DIM;
-          else if (state.terrain[i] === 5) ctx.fillStyle = f === 2 ? MM_SNOW : MM_SNOW_DIM;
-          else if (state.terrain[i] === 6) ctx.fillStyle = f === 2 ? MM_ICE : MM_ICE_DIM;
-          else if (state.terrain[i] === 7) ctx.fillStyle = f === 2 ? MM_ICE_NAV : MM_ICE_NAV_DIM;
-          else if (state.terrain[i] === 8) ctx.fillStyle = f === 2 ? MM_BEACH : MM_BEACH_DIM;
-          else if (state.terrain[i] === 9) ctx.fillStyle = f === 2 ? MM_MANGROVE : MM_MANGROVE_DIM;
+          let col;
+          if (f === 0) col = SHROUD_COLOR;
+          else if (state.terrain[i] === 1) col = f === 2 ? MM_WATER : MM_WATER_DIM;
+          else if (state.terrain[i] === 2) col = f === 2 ? MM_SHALLOWS : MM_SHALLOWS_DIM;
+          else if (state.terrain[i] === 3) col = f === 2 ? MM_DIRT : MM_DIRT_DIM;
+          else if (state.terrain[i] === 4) col = f === 2 ? MM_SAND : MM_SAND_DIM;
+          else if (state.terrain[i] === 5) col = f === 2 ? MM_SNOW : MM_SNOW_DIM;
+          else if (state.terrain[i] === 6) col = f === 2 ? MM_ICE : MM_ICE_DIM;
+          else if (state.terrain[i] === 7) col = f === 2 ? MM_ICE_NAV : MM_ICE_NAV_DIM;
+          else if (state.terrain[i] === 8) col = f === 2 ? MM_BEACH : MM_BEACH_DIM;
+          else if (state.terrain[i] === 9) col = f === 2 ? MM_MANGROVE : MM_MANGROVE_DIM;
           else {
             const h = Math.min(4, (state.heights && state.heights[i]) || 0);
-            ctx.fillStyle = f === 2 ? MM_LAND[h] : MM_LAND_DIM[h];
+            col = f === 2 ? MM_LAND[h] : MM_LAND_DIM[h];
           }
+          // G6: per-cell tonal variation, same factor for FULL and
+          // DIM of a cell; shroud (f === 0) is never toned.
+          ctx.fillStyle = state.tonal && f !== 0 ? mmToneColor(col, gx, gy) : col;
           ctx.fillRect(gx, gy, 1, 1);
           terrainCells += 1;
         }
