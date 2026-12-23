@@ -141,9 +141,18 @@ test('v3 surfaces: ice cracks, mangrove roots, shore foam are wired', () => {
 test('G3 ambient: chimney wisp and construction dust are wired and gated', () => {
   assert.ok(appJs.includes('G3 ambient life'), 'ambient pass present');
   assert.ok(appJs.includes('Q.groundDetail && b.kind !== 1'), 'ambient pass gated by groundDetail');
-  assert.ok(appJs.includes('rgba(225,228,232'), 'light chimney wisp colour');
-  assert.ok(appJs.includes('rgba(196,178,138'), 'tan work-dust colour');
+  assert.ok(appJs.includes('rgba(232,235,238'), 'pale wisp halo colour');
+  assert.ok(appJs.includes('rgba(96,104,114'), 'grey wisp core colour (contrast against roofs/grass)');
+  assert.ok(appJs.includes('rgba(178,152,106'), 'tan work-dust colour');
   assert.ok(appJs.includes('b.complete && b.hpFrac > 0.999'), 'wisp only on undamaged complete buildings');
-  assert.ok(appJs.includes('nowA / 2600'), 'wisp uses a slow 2600ms cycle');
-  assert.ok(appJs.includes('nowA / 1100'), 'dust uses a 1100ms cycle');
+  assert.ok(appJs.includes('nowA / 3000'), 'wisp uses a slow 3000ms cycle');
+  assert.ok(appJs.includes('nowA / 1300'), 'dust uses a 1300ms cycle');
+  // Legibility floor (run #1112): the first cut shipped at alpha
+  // <= 0.22 and was never seen live. Pin the strengthened floors
+  // so a future softening cannot silently re-invisibilise it.
+  assert.ok(appJs.includes('0.38 * (1 - cyc * 0.55)'), 'wisp halo alpha floor 0.38');
+  assert.ok(appJs.includes('0.42 * (1 - cyc)'), 'wisp core alpha floor 0.42');
+  assert.ok(appJs.includes('0.50 * (1 - cyc)'), 'dust alpha floor 0.50');
+  assert.ok(appJs.includes('0.45 + cyc * 1.15'), 'wisp radius floor');
+  assert.ok(appJs.includes('k < 3'), 'three puffs per emitter');
 });
