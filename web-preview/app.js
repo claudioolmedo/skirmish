@@ -13440,11 +13440,58 @@ function drawWoodChips(now) {
 }
 
 
-function drawBerry(sx, sy) {
+// Node glint / density overlay (G5, presentation only): gold and
+// stone mines read as flat clusters with no glint, and berry bushes
+// as sparse dots (bot-loop runs #1108/#1109). Drawn OVER whichever
+// node art (sprite or vector fallback) was just painted, gated by
+// Q.groundDetail (LOW sheds it, like every ground-detail pass).
+// Positions are treeHash-placed from the node's world position, so
+// they are stable per node; the gold/stone sparkle twinkles on the
+// same 4-phase 700 ms clock as the water shimmer. The sim, its
+// state and the golden hash never see any of it.
+function drawNodeGlints(sx, sy, wx, wy, kind) {
+  if (!Q.groundDetail) return;
+  const u = camS;
+  const phase = Math.floor(Date.now() / 700) % 4;
+  ctx.save();
+  if (kind === 'berry') {
+    // Denser fruit: five extra hash-placed berry dots over the bush.
+    for (let s = 0; s < 5; s++) {
+      const dx = (treeHash(wx, wy, 181 + s * 7) - 0.5) * 1.7;
+      const dy = -0.25 - treeHash(wx, wy, 191 + s * 7) * 0.85;
+      ctx.fillStyle = s % 2 ? '#ff5f9e' : '#ffb3d1';
+      ctx.beginPath();
+      ctx.arc(sx + dx * u, sy + dy * u, Math.max(1.1, 0.11 * u), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    const n = kind === 'gold' ? 3 : 2;
+    for (let s = 0; s < n; s++) {
+      const dx = (treeHash(wx, wy, 211 + s * 7) - 0.5) * 1.6;
+      const dy = -0.3 - treeHash(wx, wy, 223 + s * 7) * 0.7;
+      const on = Math.floor(treeHash(wx, wy, 229 + s * 7) * 4) === phase;
+      ctx.globalAlpha = on ? 0.95 : 0.30;
+      ctx.fillStyle = kind === 'gold' ? '#fff6c8' : '#eef2f5';
+      const r = Math.max(1.2, 0.09 * u);
+      ctx.beginPath();
+      ctx.moveTo(sx + dx * u, sy + dy * u - r * 1.8);
+      ctx.lineTo(sx + dx * u + r, sy + dy * u);
+      ctx.lineTo(sx + dx * u, sy + dy * u + r * 1.8);
+      ctx.lineTo(sx + dx * u - r, sy + dy * u);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawBerry(sx, sy, _known, wx = 0, wy = 0) {
   const u = camS;
   shadow(sx, sy, 1.4 * u);
-  if (drawSpriteH(NODE_ART.img.berry, sx, sy, 1.9)) return;
-  if (drawSpriteH(SPRITES.berry, sx, sy, 1.9)) return;
+  if (drawSpriteH(NODE_ART.img.berry, sx, sy, 1.9) || drawSpriteH(SPRITES.berry, sx, sy, 1.9)) {
+    drawNodeGlints(sx, sy, wx, wy, 'berry');
+    return;
+  }
   const blob = (dx, dy, rw, rh, fill) => {
     ctx.fillStyle = fill;
     ctx.beginPath();
@@ -13460,25 +13507,31 @@ function drawBerry(sx, sy) {
     ctx.arc(sx + dx * u, sy + dy * u, 0.16 * u, 0, Math.PI * 2);
     ctx.fill();
   }
+  drawNodeGlints(sx, sy, wx, wy, 'berry');
 }
 
-function drawGold(sx, sy) {
+function drawGold(sx, sy, _known, wx = 0, wy = 0) {
   const u = camS;
   shadow(sx, sy, 1.3 * u);
-  if (drawSpriteW(NODE_ART.img.gold, sx, sy, 2.6)) return;
-  if (drawSpriteW(SPRITES.gold, sx, sy, 2.6)) return;
+  if (drawSpriteW(NODE_ART.img.gold, sx, sy, 2.6) || drawSpriteW(SPRITES.gold, sx, sy, 2.6)) {
+    drawNodeGlints(sx, sy, wx, wy, 'gold');
+    return;
+  }
   // Angular crystals: small diamonds in three gold tones.
   diamond(sx - 0.7 * u, sy - 0.45 * u, 0.5 * u, 0.55 * u, '#c78f00');
   diamond(sx + 0.1 * u, sy - 0.8 * u, 0.65 * u, 0.85 * u, '#ffd700');
   diamond(sx + 0.8 * u, sy - 0.4 * u, 0.45 * u, 0.5 * u, '#e0a800');
   diamond(sx + 0.1 * u, sy - 1.05 * u, 0.22 * u, 0.3 * u, '#fff3a0');
+  drawNodeGlints(sx, sy, wx, wy, 'gold');
 }
 
-function drawStone(sx, sy) {
+function drawStone(sx, sy, _known, wx = 0, wy = 0) {
   const u = camS;
   shadow(sx, sy, 1.35 * u);
-  if (drawSpriteW(NODE_ART.img.stone, sx, sy, 2.8)) return;
-  if (drawSpriteW(SPRITES.stone, sx, sy, 2.8)) return;
+  if (drawSpriteW(NODE_ART.img.stone, sx, sy, 2.8) || drawSpriteW(SPRITES.stone, sx, sy, 2.8)) {
+    drawNodeGlints(sx, sy, wx, wy, 'stone');
+    return;
+  }
   poly([
     [sx - 0.95 * u, sy], [sx - 0.55 * u, sy - 0.8 * u],
     [sx + 0.1 * u, sy - 1.0 * u], [sx + 0.55 * u, sy - 0.55 * u],
@@ -13492,6 +13545,7 @@ function drawStone(sx, sy) {
     [sx - 0.55 * u, sy - 0.8 * u], [sx + 0.1 * u, sy - 1.0 * u],
     [sx + 0.3 * u, sy - 0.7 * u], [sx - 0.25 * u, sy - 0.62 * u],
   ], '#c3c8cd');
+  drawNodeGlints(sx, sy, wx, wy, 'stone');
 }
 
 // A farm field: a tilled-soil diamond spanning the farm's 3x3 cells
