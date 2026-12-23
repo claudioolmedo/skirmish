@@ -79,8 +79,13 @@ test('step faces: drawn only across a real drop, depth = drop', () => {
 
 test('projection and level lightening untouched', () => {
   assert.match(appJs, /const ELEV_LIFT = 1\.1;/, 'ELEV_LIFT must stay 1.1');
-  assert.match(appJs, /shade\(base, hgt \* 0\.09 \+ relief\)/,
-    'raised tops keep the per-level lightening, plus relief');
-  assert.match(appJs, /diamond\(cx, cy, hw, hh, shade\(base, relief\)\)/,
-    'flat cells take the relief term alone (zero on plains)');
+  // Ground-detail package (run #1079 diagnosis): both top fills
+  // now also carry the bounded per-cell tone term (gtone,
+  // |gtone| <= 0.085, pinned in grounddetail.test.mjs) — the
+  // per-level lightening and the relief term itself are
+  // unchanged, and the relief is still exactly zero on plains.
+  assert.match(appJs, /shade\(base, hgt \* 0\.09 \+ relief \+ gtone\)/,
+    'raised tops keep the per-level lightening, plus relief and tone');
+  assert.match(appJs, /diamond\(cx, cy, hw, hh, shade\(base, relief \+ gtone\)\)/,
+    'flat cells take the relief term (zero on plains) plus tone');
 });

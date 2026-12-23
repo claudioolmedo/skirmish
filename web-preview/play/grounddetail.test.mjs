@@ -1,0 +1,104 @@
+// Ground-detail pins (bot-loop ground-detail package, diagnosis in
+// run #1079): the ground draw filled every cell with one of two
+// flat checker colours, so flat ground had NO texture at any
+// Quality level and Low/Medium/High were indistinguishable on the
+// ground itself. The fix is presentation-only:
+//   1. groundHash(gx, gy, salt) — deterministic [0,1) per cell,
+//      the treeHash mixing pattern keyed on integer cell coords.
+//   2. A bounded per-cell tone term (fine grain ±0.055 + 4x4-block
+//      patch ±0.03, total |gtone| <= 0.085) folded into the same
+//      shade() calls as the MAP-05 relief.
+//   3. A speckle pass (grass tufts + light speck) gated by
+//      Q.groundDetail — false at LOW, true at MEDIUM/HIGH — and
+//      by on-screen cell size, fog==2 cells only.
+// These pins measure the REAL groundHash extracted from app.js
+// over a 200x200 lattice and the REAL LEVEL_SETTINGS from
+// quality.js. They FAIL on the pre-fix tree (no groundHash, no
+// groundDetail setting) and pass after. No sim file is part of
+// the package; the golden hash cannot move.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import vm from 'node:vm';
+import { LEVEL_SETTINGS } from './quality.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const appJs = readFileSync(join(here, '..', 'app.js'), 'utf8');
+
+const fn = appJs.match(/function groundHash\(gx, gy, salt\) \{[\s\S]*?\n\}/);
+assert.ok(fn, 'groundHash found in app.js');
+const sandbox = { Math };
+vm.createContext(sandbox);
+vm.runInContext(fn[0], sandbox);
+const { groundHash } = sandbox;
+
+test('groundHash is deterministic and in [0,1)', () => {
+  for (let gy = 0; gy < 50; gy++) {
+    for (let gx = 0; gx < 50; gx++) {
+      for (const salt of [5, 9, 21, 47]) {
+        const a = groundHash(gx, gy, salt);
+        const b = groundHash(gx, gy, salt);
+        assert.equal(a, b, 'same cell+salt, same value');
+        assert.ok(a >= 0 && a < 1, `range: ${a}`);
+      }
+    }
+  }
+});
+
+test('groundHash spreads over the full range (no lattice degeneracy)', () => {
+  const buckets = [0, 0, 0, 0];
+  let sum = 0;
+  const N = 200;
+  for (let gy = 0; gy < N; gy++) {
+    for (let gx = 0; gx < N; gx++) {
+      const h = groundHash(gx, gy, 5);
+      buckets[Math.min(3, Math.floor(h * 4))]++;
+      sum += h;
+    }
+  }
+  const total = N * N;
+  for (const b of buckets) {
+    assert.ok(b / total > 0.18 && b / total < 0.32,
+      `quartile share out of band: ${buckets}`);
+  }
+  const mean = sum / total;
+  assert.ok(mean > 0.47 && mean < 0.53, `mean ${mean}`);
+});
+
+test('neighbouring cells are decorrelated (grain, not stripes)', () => {
+  let close = 0;
+  let pairs = 0;
+  for (let gy = 0; gy < 120; gy++) {
+    for (let gx = 0; gx < 119; gx++) {
+      const d = Math.abs(groundHash(gx, gy, 5) - groundHash(gx + 1, gy, 5));
+      if (d < 0.05) close++;
+      pairs++;
+    }
+  }
+  assert.ok(close / pairs < 0.15, `adjacent-close share ${close / pairs}`);
+});
+
+test('the tone term folded into shade() is bounded by ±0.085', () => {
+  for (let gy = 0; gy < 200; gy++) {
+    for (let gx = 0; gx < 200; gx++) {
+      const gtone = (groundHash(gx, gy, 5) - 0.5) * 0.11
+        + (groundHash(gx >> 2, gy >> 2, 9) - 0.5) * 0.06;
+      assert.ok(Math.abs(gtone) <= 0.085 + 1e-9, `gtone ${gtone}`);
+    }
+  }
+});
+
+test('app.js wires the tone term and the gated speckle pass', () => {
+  assert.ok(appJs.includes('relief + gtone'), 'tone folded into flat shade()');
+  assert.ok(appJs.includes('hgt * 0.09 + relief + gtone'), 'tone folded into raised shade()');
+  assert.ok(appJs.includes('if (Q.groundDetail && hw >= 12)'), 'speckle pass gate');
+  assert.ok(appJs.includes('if (FOG[fi] !== 2) continue;'), 'speckles only on visible cells');
+});
+
+test('quality settings: LOW sheds ground detail, MEDIUM/HIGH keep it', () => {
+  assert.equal(LEVEL_SETTINGS.low.groundDetail, false);
+  assert.equal(LEVEL_SETTINGS.medium.groundDetail, true);
+  assert.equal(LEVEL_SETTINGS.high.groundDetail, true);
+});
