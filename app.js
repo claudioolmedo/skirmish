@@ -14367,6 +14367,35 @@ function drawFishTrapFoundation(b) {
   progressBar(sx, sy - 2.2 * u, b.progress);
 }
 
+// G3-final (run #1114): the chimney wisp as a shared helper.
+// drawBuilding's buildings breathe through it, and the Town
+// Center — an ENTITY (KIND_TC) drawn by drawTC, never a
+// sim.buildings() entry — calls it from its own draw branch
+// (run #1113 diagnosis: the TC wisp was impossible by
+// construction while the pass lived only in drawBuilding).
+// Two-tone puffs (pale halo + grey core) rising 3.0 * camS on a
+// slow 3000ms cycle; alpha/radius floors pinned by
+// grounddetail.test.mjs. Presentation only, gated by the
+// caller on Q.groundDetail.
+function drawChimneyWisp(ax, topY, seedA) {
+  const nowA = performance.now();
+  for (let k = 0; k < 3; k++) {
+    const cyc = ((nowA / 3000) + seedA * 0.07 + k / 3) % 1;
+    const px = ax + Math.sin(seedA * 5 + k * 2.1) * 0.5 * camS
+      + cyc * 1.1 * camS;
+    const py = topY - cyc * 3.0 * camS;
+    const r = (0.45 + cyc * 1.15) * camS;
+    ctx.fillStyle = `rgba(232,235,238,${(0.38 * (1 - cyc * 0.55)).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(96,104,114,${(0.42 * (1 - cyc)).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(px, py, r * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawBuilding(b, all) {
   if (b.kind === 24) {
     // Water W2b: a Fish Trap under construction (a completed
@@ -14416,28 +14445,21 @@ function drawBuilding(b, all) {
     if (b.complete && b.hpFrac > 0.999) {
       const topY = ay - (b.size === 3 ? 5.3
         : TALL_FIRE_Y[b.kind] ?? (b.size === 1 ? 2.4 : 4.2)) * camS;
-      for (let k = 0; k < 3; k++) {
-        const cyc = ((nowA / 3000) + seedA * 0.07 + k / 3) % 1;
-        const px = ax + Math.sin(seedA * 5 + k * 2.1) * 0.5 * camS
-          + cyc * 1.1 * camS;
-        const py = topY - cyc * 3.0 * camS;
-        const r = (0.45 + cyc * 1.15) * camS;
-        ctx.fillStyle = `rgba(232,235,238,${(0.38 * (1 - cyc * 0.55)).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(96,104,114,${(0.42 * (1 - cyc)).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, r * 0.55, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawChimneyWisp(ax, topY, seedA);
     } else if (!b.complete) {
+      // G3-final (run #1114): the dust is born at the FRONT
+      // EDGE of the footprint (baseY = ay + b.size * camS, the
+      // edge a player actually watches) instead of the base
+      // centre, where the grey foundation slab swallowed it
+      // (run #1113: never seen live on House/Barracks/Palisade).
+      // Larger radius and a higher alpha floor, both pinned.
+      const baseY = ay + b.size * camS;
       for (let k = 0; k < 3; k++) {
         const cyc = ((nowA / 1300) + seedA * 0.11 + k / 3) % 1;
-        const px = ax + Math.sin(seedA * 9 + k * 2.7) * b.size * 0.8 * camS;
-        const py = ay - cyc * 0.9 * camS;
-        const r = (0.40 + cyc * 0.85) * camS;
-        ctx.fillStyle = `rgba(178,152,106,${(0.50 * (1 - cyc)).toFixed(3)})`;
+        const px = ax + Math.sin(seedA * 9 + k * 2.7) * b.size * 0.9 * camS;
+        const py = baseY - cyc * 1.8 * camS;
+        const r = (0.55 + cyc * 1.30) * camS;
+        ctx.fillStyle = `rgba(178,152,106,${(0.62 * (1 - cyc)).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
@@ -21367,6 +21389,16 @@ function draw() {
         occ: { role: 'occluder', ...tcOccGeo(wx, wy) },
         fn: () => {
           drawTC(wx, wy, owner);
+          // G3-final (run #1114): the TC breathes the same
+          // chimney wisp as the buildings — it is an entity,
+          // not a sim.buildings() entry, so drawBuilding's pass
+          // never reached it (run #1113 diagnosis). Anchored at
+          // the HP-bar height over the roof (sy - 5.4 * camS),
+          // undamaged only, gated like every cosmetic pass.
+          if (Q.groundDetail && hp >= maxHp) {
+            const [sx, sy] = worldToScreen(wx, wy);
+            drawChimneyWisp(sx, sy - 5.4 * camS, i * 1.71);
+          }
           // M5: a Town Center under attack shows its HP like any
           // unit — razing it is how matches end.
           if (f === 2 && hp < maxHp) {

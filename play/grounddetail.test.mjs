@@ -152,7 +152,19 @@ test('G3 ambient: chimney wisp and construction dust are wired and gated', () =>
   // so a future softening cannot silently re-invisibilise it.
   assert.ok(appJs.includes('0.38 * (1 - cyc * 0.55)'), 'wisp halo alpha floor 0.38');
   assert.ok(appJs.includes('0.42 * (1 - cyc)'), 'wisp core alpha floor 0.42');
-  assert.ok(appJs.includes('0.50 * (1 - cyc)'), 'dust alpha floor 0.50');
+  assert.ok(appJs.includes('0.62 * (1 - cyc)'), 'dust alpha floor 0.62 (G3-final legibility)');
   assert.ok(appJs.includes('0.45 + cyc * 1.15'), 'wisp radius floor');
   assert.ok(appJs.includes('k < 3'), 'three puffs per emitter');
+  // G3-final (run #1114): the wisp is a shared helper, and the
+  // Town Center (KIND_TC entity, drawn by drawTC) calls it from
+  // its own branch — before this the TC wisp was impossible by
+  // construction. The dust is born at the footprint's front
+  // edge, not the slab-swallowed base centre.
+  assert.ok(appJs.includes('function drawChimneyWisp(ax, topY, seedA)'), 'wisp extracted to a helper');
+  assert.ok(appJs.includes('drawChimneyWisp(ax, topY, seedA)'), 'buildings call the wisp helper');
+  assert.ok(appJs.includes('drawChimneyWisp(sx, sy - 5.4 * camS, i * 1.71)'), 'TC branch calls the wisp helper at HP-bar height');
+  assert.ok(appJs.includes('Q.groundDetail && hp >= maxHp'), 'TC wisp gated and undamaged-only');
+  assert.ok(appJs.includes('const baseY = ay + b.size * camS'), 'dust born at the footprint front edge');
+  assert.ok(appJs.includes('baseY - cyc * 1.8 * camS'), 'dust rises 1.8 * camS from the front edge');
+  assert.ok(appJs.includes('0.55 + cyc * 1.30'), 'dust radius floor (G3-final)');
 });
