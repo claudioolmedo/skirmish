@@ -21012,6 +21012,26 @@ function draw() {
           diamond(cx, cy + k * ELEV_LIFT * camS, hw, hh, shade(base, -0.25 - 0.08 * (k - 1)));
         }
         diamond(cx, cy, hw, hh, shade(base, hgt * 0.09 + relief + gtone));
+        // G1 relief rim + cliff strata (presentation only, gated
+        // by Q.groundDetail so LOW sheds it): a pale rim along the
+        // upper edges of a raised cell where the ground across the
+        // edge is lower makes the elevation step read at a glance,
+        // and horizontal strata lines across a 2+ level S/E face
+        // make a cliff read as rock instead of a smooth skirt.
+        if (Q.groundDetail) {
+          ctx.lineWidth = Math.max(1, camS * 0.4);
+          ctx.strokeStyle = 'rgba(255,246,214,0.38)';
+          if (hW < hgt || hN < hgt) { ctx.beginPath(); ctx.moveTo(cx - hw, cy); ctx.lineTo(cx, cy - hh); ctx.stroke(); }
+          if (hN < hgt || hE < hgt) { ctx.beginPath(); ctx.moveTo(cx, cy - hh); ctx.lineTo(cx + hw, cy); ctx.stroke(); }
+          const dropSE = hgt - Math.min(hS, hE);
+          if (dropSE >= 2) {
+            ctx.strokeStyle = 'rgba(20,14,8,0.30)';
+            for (let sIdx = 1; sIdx <= dropSE - 1; sIdx++) {
+              const fy = cy + hh + (sIdx / dropSE) * dropSE * liftPx * 0.82;
+              ctx.beginPath(); ctx.moveTo(cx - hw * 0.55, fy - hh * 0.55); ctx.lineTo(cx + hw * 0.55, fy + hh * 0.55); ctx.stroke();
+            }
+          }
+        }
       } else {
         diamond(cx, cy, hw, hh, shade(base, relief + gtone));
       }
