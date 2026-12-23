@@ -14397,12 +14397,18 @@ function drawBuilding(b, all) {
     drawHouse(b);
   }
   // G3 ambient life (presentation only): a complete, undamaged
-  // building breathes a thin light chimney wisp; a foundation
-  // under construction kicks up small tan work-dust puffs at its
-  // base. Both gated by Q.groundDetail (LOW sheds them, like
-  // every cosmetic pass). Distinct from the dark damage smoke
-  // below (§10.3): light grey, slower, smaller. The sim never
-  // sees any of it.
+  // building breathes a chimney wisp; a foundation under
+  // construction kicks up tan work-dust puffs at its base. Both
+  // gated by Q.groundDetail (LOW sheds them, like every cosmetic
+  // pass). Distinct from the dark damage smoke below (§10.3):
+  // slower and smaller. The sim never sees any of it.
+  // Legibility pass (run #1112): the first cut (alpha <= 0.20,
+  // light grey on light roofs/grass, 2 puffs) was served and
+  // code-verified but NOT seen in 5 min of live watching — the
+  // same invisibility family as the old tree shake. The wisp is
+  // now two-tone (pale halo + grey core) so it reads against
+  // both roofs and sky/grass, with 3 puffs, larger radii and
+  // alpha floors pinned by grounddetail.test.mjs.
   if (Q.groundDetail && b.kind !== 1 && b.kind !== 9 && b.kind !== 14) {
     const [ax, ay] = worldToScreen(b.x, b.y);
     const nowA = performance.now();
@@ -14410,24 +14416,28 @@ function drawBuilding(b, all) {
     if (b.complete && b.hpFrac > 0.999) {
       const topY = ay - (b.size === 3 ? 5.3
         : TALL_FIRE_Y[b.kind] ?? (b.size === 1 ? 2.4 : 4.2)) * camS;
-      for (let k = 0; k < 2; k++) {
-        const cyc = ((nowA / 2600) + seedA * 0.07 + k * 0.5) % 1;
+      for (let k = 0; k < 3; k++) {
+        const cyc = ((nowA / 3000) + seedA * 0.07 + k / 3) % 1;
         const px = ax + Math.sin(seedA * 5 + k * 2.1) * 0.5 * camS
-          + cyc * 0.9 * camS;
-        const py = topY - cyc * 2.2 * camS;
-        const r = (0.35 + cyc * 0.8) * camS;
-        ctx.fillStyle = `rgba(225,228,232,${(0.20 * (1 - cyc)).toFixed(3)})`;
+          + cyc * 1.1 * camS;
+        const py = topY - cyc * 3.0 * camS;
+        const r = (0.45 + cyc * 1.15) * camS;
+        ctx.fillStyle = `rgba(232,235,238,${(0.38 * (1 - cyc * 0.55)).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = `rgba(96,104,114,${(0.42 * (1 - cyc)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
       }
     } else if (!b.complete) {
-      for (let k = 0; k < 2; k++) {
-        const cyc = ((nowA / 1100) + seedA * 0.11 + k * 0.5) % 1;
+      for (let k = 0; k < 3; k++) {
+        const cyc = ((nowA / 1300) + seedA * 0.11 + k / 3) % 1;
         const px = ax + Math.sin(seedA * 9 + k * 2.7) * b.size * 0.8 * camS;
-        const py = ay - cyc * 0.7 * camS;
-        const r = (0.30 + cyc * 0.55) * camS;
-        ctx.fillStyle = `rgba(196,178,138,${(0.22 * (1 - cyc)).toFixed(3)})`;
+        const py = ay - cyc * 0.9 * camS;
+        const r = (0.40 + cyc * 0.85) * camS;
+        ctx.fillStyle = `rgba(178,152,106,${(0.50 * (1 - cyc)).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
