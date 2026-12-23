@@ -135,7 +135,7 @@ test('v3 surfaces: ice cracks, mangrove roots, shore foam are wired', () => {
   assert.ok(appJs.includes('groundHash(gx, gy, 113 + s * 7)'), 'ice crack placement hashed');
   assert.ok(appJs.includes('groundHash(gx, gy, 149 + s * 7)'), 'mangrove root placement hashed');
   assert.ok(appJs.includes('167 + wphase'), 'shore foam cycles with shimmer phase');
-  assert.ok(appJs.includes("tag === 2 && groundHash(gx, gy, 167 + wphase) > 0.55"), 'foam limited to shallows');
+  assert.ok(appJs.includes("groundHash(gx, gy, 167 + wphase) > (shoreEdge ? 0.25 : 0.55)"), 'foam concentrated at the shore edge (g2shore)');
 });
 
 test('G3 ambient: chimney wisp and construction dust are wired and gated', () => {

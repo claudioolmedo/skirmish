@@ -21203,11 +21203,28 @@ function draw() {
         // Shore foam (G2): shallows get an animated foam dash on the
         // same 4-phase clock — the water's edge breathes instead of
         // ending in a hard line.
-        if (tag === 2 && groundHash(gx, gy, 167 + wphase) > 0.55) {
+        // G2 shore concentration (g2shore): foam belongs at the
+        // land's edge, not scattered over open shallows. A water
+        // cell touching coast land (tags 0/3/4/5/8) foams far more
+        // often and carries a second, shorter dash; deep water
+        // (tag 1) directly against land gains a sparse foam dash
+        // of its own. Open-water shallows keep the original sparse
+        // read. Presentation only, same Q.groundDetail gate.
+        const shoreEdge = (gx > 0 && [0, 3, 4, 5, 8].includes(TERRAIN[fi - 1]))
+          || (gx + 1 < GW && [0, 3, 4, 5, 8].includes(TERRAIN[fi + 1]))
+          || (gy > 0 && [0, 3, 4, 5, 8].includes(TERRAIN[fi - GW]))
+          || (gy + 1 < GH && [0, 3, 4, 5, 8].includes(TERRAIN[fi + GW]));
+        const foamHit = tag === 2
+          ? groundHash(gx, gy, 167 + wphase) > (shoreEdge ? 0.25 : 0.55)
+          : (shoreEdge && groundHash(gx, gy, 167 + wphase) > 0.80);
+        if (foamHit) {
           const [fcx, fcy] = worldToScreen(-HALF + (gx + 0.5) * CS, -HALF + (gy + 0.5) * CS);
           if (fcx >= -hw && fcx <= W + hw && fcy >= -hh && fcy <= H + hh) {
-            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.fillStyle = tag === 2 ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.40)';
             ctx.fillRect(fcx + (groundHash(gx, gy, 173) - 0.5) * hw, fcy + (groundHash(gx, gy, 179) - 0.5) * hh, Math.max(2, hw * 0.30), Math.max(1, hh * 0.07));
+            if (tag === 2 && shoreEdge) {
+              ctx.fillRect(fcx + (groundHash(gx, gy, 181) - 0.5) * hw, fcy + (groundHash(gx, gy, 191) - 0.5) * hh, Math.max(2, hw * 0.18), Math.max(1, hh * 0.06));
+            }
             ctx.fillStyle = 'rgba(228,244,255,0.32)';
           }
         }
