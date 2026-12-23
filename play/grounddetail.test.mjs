@@ -97,6 +97,20 @@ test('app.js wires the tone term and the gated speckle pass', () => {
   assert.ok(appJs.includes('if (FOG[fi] !== 2) continue;'), 'speckles only on visible cells');
 });
 
+test('v2 surfaces: shore specks, wildflowers, water shimmer are wired', () => {
+  // Shoreline cells take wet-sand specks, not grass tufts.
+  assert.ok(appJs.includes('const isShore = SHORE.has(fi);'), 'shore branch present');
+  assert.ok(appJs.includes("groundHash(gx, gy, 81 + s * 7)"), 'shore speck placement hashed');
+  // Wildflowers: sparse (~10%) hash-gated dots on plain grass.
+  assert.ok(appJs.includes('groundHash(gx, gy, 71) > 0.90'), 'flower gate');
+  // Water shimmer: 4-phase cycle over water/shallows only.
+  assert.ok(appJs.includes('Math.floor(Date.now() / 700) % 4'), 'shimmer phase clock');
+  assert.ok(appJs.includes('61 + wphase'), 'shimmer salt cycles with the phase');
+  assert.ok(appJs.includes('if (tag !== 1 && tag !== 2) continue;'), 'shimmer limited to water tags');
+  // Zoom-scaled tufts.
+  assert.ok(appJs.includes('const tuftCount = hw >= 26 ? 3 : 2;'), 'tuft count scales with zoom');
+});
+
 test('quality settings: LOW sheds ground detail, MEDIUM/HIGH keep it', () => {
   assert.equal(LEVEL_SETTINGS.low.groundDetail, false);
   assert.equal(LEVEL_SETTINGS.medium.groundDetail, true);

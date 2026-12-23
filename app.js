@@ -20922,15 +20922,53 @@ function draw() {
         const fi = gy * GW + gx;
         if (FOG[fi] !== 2) continue;
         const tag = TERRAIN[fi];
-        if (tag !== 0 && tag !== 3) continue;
+        const isShore = SHORE.has(fi);
+        if (tag !== 0 && tag !== 3 && tag !== 4 && tag !== 5 && tag !== 8 && !isShore) continue;
         const [cx, cy] = worldToScreen(-HALF + (gx + 0.5) * CS, -HALF + (gy + 0.5) * CS);
         if (cx < -hw || cx > W + hw || cy < -hh || cy > H + hh) continue;
+        if (tag === 5) {
+          // Snow: soft drifts — one shadow-blue patch and one
+          // white glint per cell.
+          const px = cx + (groundHash(gx, gy, 91) - 0.5) * hw * 1.1;
+          const py = cy + (groundHash(gx, gy, 97) - 0.5) * hh * 1.1;
+          ctx.fillStyle = 'rgba(165,185,205,0.20)';
+          ctx.fillRect(px, py, Math.max(2, hw * 0.16), Math.max(1, hh * 0.12));
+          const qx = cx + (groundHash(gx, gy, 101) - 0.5) * hw * 1.2;
+          const qy = cy + (groundHash(gx, gy, 103) - 0.5) * hh * 1.2;
+          ctx.fillStyle = 'rgba(255,255,255,0.40)';
+          ctx.fillRect(qx, qy, Math.max(1.5, hw * 0.08), Math.max(1, hh * 0.08));
+          continue;
+        }
+        if (tag === 4 || tag === 8) {
+          // Sand / beach: wind-ripple dots, darker than the base.
+          ctx.fillStyle = 'rgba(122,96,50,0.20)';
+          for (let s = 0; s < 2; s++) {
+            const px = cx + (groundHash(gx, gy, 107 + s * 7) - 0.5) * hw * 1.2;
+            const py = cy + (groundHash(gx, gy, 109 + s * 7) - 0.5) * hh * 1.2;
+            ctx.fillRect(px, py, Math.max(2, hw * 0.13), Math.max(1, hh * 0.07));
+          }
+          continue;
+        }
+        if (isShore && tag !== 3) {
+          // Shoreline: wet-sand specks instead of grass, so the
+          // water's edge reads as a beach rim, not a hard line.
+          ctx.fillStyle = 'rgba(96,74,40,0.22)';
+          for (let s = 0; s < 2; s++) {
+            const px = cx + (groundHash(gx, gy, 81 + s * 7) - 0.5) * hw * 1.2;
+            const py = cy + (groundHash(gx, gy, 87 + s * 7) - 0.5) * hh * 1.2;
+            ctx.fillRect(px, py, Math.max(1.5, hw * 0.09), Math.max(1, hh * 0.08));
+          }
+          continue;
+        }
         const tuft = tag === 0 ? 'rgba(24,52,20,0.28)' : 'rgba(62,44,24,0.25)';
         const speck = tag === 0 ? 'rgba(214,236,170,0.20)' : 'rgba(240,220,170,0.20)';
         ctx.lineWidth = 1;
-        // Two grass tufts: three short blades from a hashed
-        // anchor point inside the diamond.
-        for (let s = 0; s < 2; s++) {
+        // Grass tufts: three short blades from a hashed anchor
+        // point inside the diamond — two per cell, a third when
+        // zoomed in far enough for it to read as detail rather
+        // than noise.
+        const tuftCount = hw >= 26 ? 3 : 2;
+        for (let s = 0; s < tuftCount; s++) {
           const ax = cx + (groundHash(gx, gy, 21 + s * 7) - 0.5) * hw * 1.1;
           const ay = cy + (groundHash(gx, gy, 29 + s * 7) - 0.5) * hh * 1.1;
           const bl = hh * (0.22 + groundHash(gx, gy, 33 + s * 7) * 0.18);
@@ -20949,6 +20987,40 @@ function draw() {
         const py = cy + (groundHash(gx, gy, 53) - 0.5) * hh * 1.2;
         ctx.fillStyle = speck;
         ctx.fillRect(px, py, Math.max(1.5, hw * 0.07), Math.max(1, hh * 0.07));
+        // Sparse wildflowers on plain grass (~10% of cells, one
+        // dot each): the cheapest possible colour accent, and
+        // because it is hash-placed it never moves between frames.
+        if (tag === 0 && groundHash(gx, gy, 71) > 0.90) {
+          const fx = cx + (groundHash(gx, gy, 73) - 0.5) * hw * 1.1;
+          const fy = cy + (groundHash(gx, gy, 79) - 0.5) * hh * 1.1;
+          ctx.fillStyle = groundHash(gx, gy, 83) > 0.5
+            ? 'rgba(246,214,90,0.75)' : 'rgba(244,244,238,0.75)';
+          ctx.fillRect(fx, fy, Math.max(1.4, hw * 0.05), Math.max(1.4, hh * 0.09));
+        }
+      }
+    }
+  }
+  // Water shimmer pass (presentation only): a sparse field of
+  // light dashes on visible open water and shallows that cycles
+  // through four hash phases (~700 ms each), so the surface
+  // twinkles gently instead of sitting as flat checker blues.
+  // Same gate as the speckle pass; positions are hash-placed per
+  // phase, the sim never sees any of it.
+  if (Q.groundDetail && hw >= 10) {
+    const wphase = Math.floor(Date.now() / 700) % 4;
+    ctx.fillStyle = 'rgba(228,244,255,0.32)';
+    for (let gy = 0; gy < GH; gy++) {
+      for (let gx = 0; gx < GW; gx++) {
+        const fi = gy * GW + gx;
+        if (FOG[fi] !== 2) continue;
+        const tag = TERRAIN[fi];
+        if (tag !== 1 && tag !== 2) continue;
+        if (groundHash(gx, gy, 61 + wphase) <= 0.88) continue;
+        const [cx, cy] = worldToScreen(-HALF + (gx + 0.5) * CS, -HALF + (gy + 0.5) * CS);
+        if (cx < -hw || cx > W + hw || cy < -hh || cy > H + hh) continue;
+        const px = cx + (groundHash(gx, gy, 67) - 0.5) * hw * 1.1;
+        const py = cy + (groundHash(gx, gy, 69) - 0.5) * hh * 1.1;
+        ctx.fillRect(px, py, Math.max(2, hw * 0.24), Math.max(1, hh * 0.06));
       }
     }
   }
