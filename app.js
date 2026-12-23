@@ -21814,6 +21814,9 @@ function draw() {
       // M7: terrain + heights + fog — the minimap's ground IS the
       // world as the local player knows it (VIS-10).
       terrain: TERRAIN, heights: HEIGHTS, fog: FOG,
+      // G6: the minimap shares the main ground's per-cell tonal
+      // detail at levels whose groundDetail is on (LOW sheds it).
+      tonal: Q.groundDetail,
       // M7: nodes plot only on explored ground.
       nodes: nodes.filter((n) => cellExploredW(n.x, n.y)),
       // M5: enemy buildings plot in enemy red. M6: our buildings

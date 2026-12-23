@@ -1,0 +1,128 @@
+// G6 minimap tonal pins (bot-loop graphics queue, run #1115): the
+// minimap painted every terrain cell of a kind/elevation in ONE flat
+// colour while the main view's ground carries deterministic per-cell
+// tonal variation (grounddetail package) — live sessions #1109–#1114
+// all read the minimap as "flat colours, no tonal detail of the main
+// terrain". The fix is presentation-only, inside play/minimap.js:
+//   1. mmToneHash — the groundHash mixing pattern keyed on cell
+//      coords, deterministic [0,1) per (cell, salt).
+//   2. mmToneColor — bounded factors [0.90..1.10] (fine grain salt 5,
+//      coarse 4x4 patch salt 9), cached per (colour, bucket).
+//   3. renderMinimap applies the tone only when state.tonal is true
+//      (app.js passes Q.groundDetail; LOW sheds it) and never to
+//      shroud cells; the same factor hits a cell's FULL and DIM
+//      variants, so DIM stays dimmer than FULL for the same cell.
+// These pins FAIL on the pre-fix tree (no tonal path) and pass after.
+// No sim file is part of the package; the golden hash cannot move.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  createMinimap,
+  renderMinimap,
+  mmToneHash,
+  mmToneColor,
+  MM_TONE_FACTORS,
+  MM_LAND,
+  MM_LAND_DIM,
+  SHROUD_COLOR,
+} from './minimap.js';
+
+const H = 100;
+const MM = { width: 220, height: 124, pad: 2 };
+
+function makeCtx() {
+  const fills = [];
+  const ctx = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, fills,
+    setTransform() {}, save() {}, restore() {}, clip() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+    fill() {}, stroke() {}, arc() {}, strokeRect() {},
+    fillRect(x, y) { fills.push({ x, y, style: ctx.fillStyle }); },
+  };
+  return ctx;
+}
+
+function terrainState({ tonal = false, fogVal = 2, tag = 0 } = {}) {
+  const n = 50 * 50;
+  return {
+    gridW: 50, gridH: 50, cellSize: 4,
+    obstacles: new Uint8Array(n),
+    terrain: new Uint8Array(n).fill(tag),
+    heights: new Uint8Array(n),
+    fog: new Uint8Array(n).fill(fogVal),
+    nodes: [], buildings: [], entities: [], cam: null,
+    tonal,
+  };
+}
+
+function lum(style) {
+  const m = String(style).match(/\d+(?:\.\d+)?/g).map(Number);
+  const [r, g, b] = style.startsWith('#')
+    ? [parseInt(style.slice(1, 3), 16), parseInt(style.slice(3, 5), 16), parseInt(style.slice(5, 7), 16)]
+    : m;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+test('mmToneHash is deterministic and in [0,1)', () => {
+  for (let gy = 0; gy < 50; gy++) {
+    for (let gx = 0; gx < 50; gx++) {
+      for (const salt of [5, 9]) {
+        const a = mmToneHash(gx, gy, salt);
+        assert.equal(a, mmToneHash(gx, gy, salt));
+        assert.ok(a >= 0 && a < 1, `range ${a}`);
+      }
+    }
+  }
+});
+
+test('tone factors are bounded and centred on 1', () => {
+  for (const f of MM_TONE_FACTORS) assert.ok(f >= 0.88 && f <= 1.12, `factor ${f}`);
+  const mean = MM_TONE_FACTORS.reduce((a, b) => a + b, 0) / MM_TONE_FACTORS.length;
+  assert.ok(Math.abs(mean - 1) <= 0.03, `mean ${mean}`);
+});
+
+test('tonal OFF renders the flat palette exactly (pre-G6 behaviour)', () => {
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const ctx = makeCtx();
+  renderMinimap(ctx, g, terrainState({ tonal: false }));
+  assert.equal(ctx.fills.length, 2500);
+  for (const f of ctx.fills) assert.equal(f.style, MM_LAND[0]);
+});
+
+test('tonal ON: land gains several distinct tones, deterministically', () => {
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const a = makeCtx(); renderMinimap(a, g, terrainState({ tonal: true }));
+  const b = makeCtx(); renderMinimap(b, g, terrainState({ tonal: true }));
+  const distinct = new Set(a.fills.map((f) => f.style));
+  assert.ok(distinct.size >= 3, `distinct land tones ${distinct.size}`);
+  assert.deepEqual(a.fills, b.fills, 'same grid, same tones across renders');
+  const base = lum(MM_LAND[0]);
+  for (const f of a.fills) {
+    const ratio = lum(f.style) / base;
+    assert.ok(ratio >= 0.85 && ratio <= 1.16, `tone ratio ${ratio}`);
+  }
+});
+
+test('tonal ON: DIM of a cell stays dimmer than FULL of the same cell', () => {
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const full = makeCtx(); renderMinimap(full, g, terrainState({ tonal: true, fogVal: 2 }));
+  const dim = makeCtx(); renderMinimap(dim, g, terrainState({ tonal: true, fogVal: 1 }));
+  for (let i = 0; i < 2500; i++) {
+    assert.ok(lum(dim.fills[i].style) < lum(full.fills[i].style),
+      `cell ${i}: dim ${dim.fills[i].style} !< full ${full.fills[i].style}`);
+  }
+  assert.ok(lum(MM_LAND_DIM[0]) < lum(MM_LAND[0]));
+});
+
+test('tonal ON: shroud is never toned and water tones too', () => {
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const sh = makeCtx(); renderMinimap(sh, g, terrainState({ tonal: true, fogVal: 0 }));
+  for (const f of sh.fills) assert.equal(f.style, SHROUD_COLOR);
+  const w = makeCtx(); renderMinimap(w, g, terrainState({ tonal: true, tag: 1 }));
+  assert.ok(new Set(w.fills.map((f) => f.style)).size >= 3, 'water gains tones');
+});
+
+test('mmToneColor is stable per (colour, cell)', () => {
+  assert.equal(mmToneColor('#4d783c', 7, 11), mmToneColor('#4d783c', 7, 11));
+});
