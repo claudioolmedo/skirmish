@@ -105,6 +105,7 @@ import {
   firstHpDrop, nearestHpDrop, alertFresh, alertFlashOn, alertDue,
 } from './play/alerts.js';
 import { ClickMarkers, markerHeads } from './play/clickmarker.js';
+import { ImpactFlashes, MoveDust, flashShape, dustShape, isCavalryKind } from './play/fx.js';
 import { pennantsForSelection, pennantShape } from './play/pennants.js';
 import { occlusionFor, intersectionRect, occludedPickAt } from './play/occlusion.js';
 import { wallLineCells, wallPiece } from './play/walls.js';
@@ -3934,6 +3935,13 @@ function mirrorValid(kind, cx, cy) {
 // Spawned by the order paths below (main view + minimap share
 // smartOrderAt, so both are covered by construction).
 const clickMarkers = new ClickMarkers();
+
+// --- Combat & movement FX (G4) -----------------------------------
+// Impact flashes at projectile arrivals + dust under moving
+// cavalry; see play/fx.js. Presentation only, gated at the draw
+// sites on Q.groundDetail (LOW sheds both).
+const impactFlashes = new ImpactFlashes();
+const moveDust = new MoveDust();
 
 // --- Carry indicator (client-side heuristic) --------------------------
 // The gather presentation (at-node facing, hit feedback) and the
@@ -21237,6 +21245,19 @@ function draw() {
     }
   }
   frameSt = st; // snapshot for the unit-animation inference (foeNearUnit)
+  // G4 cavalry dust: feed every living cavalry unit's position;
+  // the tracker spawns puffs only under ones actually moving.
+  if (Q.groundDetail) {
+    const liveCav = new Set();
+    for (let i = 0; i < count; i++) {
+      if (isCavalryKind(kinds[i]) && st.hp[i * 2] >= 1
+        && !(st.garrisoned && st.garrisoned[i])) {
+        liveCav.add(i);
+        moveDust.feed(i, true, pos[i * 2], pos[i * 2 + 1], performance.now());
+      }
+    }
+    moveDust.prune(liveCav);
+  }
   updateCarry(nodes, tcPos, pos, kinds, st.hp);
   updateUnitAnimState(buildings, st);
 
@@ -21499,6 +21520,10 @@ function draw() {
   {
     const proj = sim.projectiles();
     const now = sim.tick_count();
+    // G4: arrivals (projectiles present last frame, gone now)
+    // spawn impact flashes at their targets. Observed every
+    // frame the detail pass is on; LOW never tracks them.
+    if (Q.groundDetail) impactFlashes.observe(proj, performance.now());
     for (let p = 0; p < proj.length; p += 6) {
       const span = Math.max(1, proj[p + 5] - proj[p + 4]);
       const t = Math.max(0, Math.min(1, (now - proj[p + 4]) / span));
@@ -21515,7 +21540,63 @@ function draw() {
       const [sx2, sy2] = worldToScreen(wx2, wy2);
       const lift2 = Math.sin(Math.PI * t2) * 1.2 * camS;
       const ang = Math.atan2((sy2 - lift2) - (sy - lift), sx2 - sx);
+      // G4 trail: two fading ghost positions behind the arrow
+      // when the trail pass is on (projTrail + groundDetail;
+      // LOW sheds both, the arrow itself is information and
+      // always draws).
+      if (Q.projTrail && Q.groundDetail) {
+        for (const back of [0.09, 0.18]) {
+          const tb = Math.max(0, t - back);
+          const bx = proj[p] + (proj[p + 2] - proj[p]) * tb;
+          const by = proj[p + 1] + (proj[p + 3] - proj[p + 1]) * tb;
+          if (!cellVisibleW(bx, by)) continue;
+          const [bsx, bsy] = worldToScreen(bx, by);
+          const blift = Math.sin(Math.PI * tb) * 1.2 * camS;
+          ctx.save();
+          ctx.globalAlpha = back < 0.1 ? 0.35 : 0.18;
+          drawArrowShape(bsx, bsy - blift, ang, false);
+          ctx.restore();
+        }
+      }
       drawArrowShape(sx, sy - lift, ang, Q.projTrail);
+    }
+  }
+
+  // G4 transient FX (presentation only, Q.groundDetail — LOW
+  // sheds): cavalry dust puffs at the units' feet and impact
+  // flashes where projectiles arrived this frame. Drawn with the
+  // arrows, before the fog dim, so the dim still reads over them.
+  if (Q.groundDetail) {
+    const nowFx = performance.now();
+    for (const d of moveDust.active(nowFx)) {
+      if (!cellVisibleW(d.x, d.y)) continue;
+      const [dx, dy] = worldToScreen(d.x, d.y);
+      const sh = dustShape(d.t);
+      ctx.fillStyle = `rgba(178, 156, 116, ${sh.alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(dx, dy - sh.rise * camS, sh.r * camS, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const f of impactFlashes.active(nowFx)) {
+      if (!cellVisibleW(f.x, f.y)) continue;
+      const [fx, fy] = worldToScreen(f.x, f.y);
+      const sh = flashShape(f.t);
+      ctx.save();
+      ctx.globalAlpha = sh.alpha;
+      ctx.strokeStyle = '#ffd98a';
+      ctx.lineWidth = Math.max(1, 0.09 * camS);
+      ctx.beginPath();
+      ctx.arc(fx, fy, sh.ringR * camS, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#fff3d6';
+      for (let k = 0; k < 4; k++) {
+        const a = (Math.PI / 4) * (2 * k + 1);
+        ctx.beginPath();
+        ctx.moveTo(fx + Math.cos(a) * sh.ringR * camS * 0.4, fy + Math.sin(a) * sh.ringR * camS * 0.4);
+        ctx.lineTo(fx + Math.cos(a) * (sh.ringR + sh.sparkLen) * camS, fy + Math.sin(a) * (sh.ringR + sh.sparkLen) * camS);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
 
