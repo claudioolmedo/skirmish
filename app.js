@@ -20923,9 +20923,42 @@ function draw() {
         if (FOG[fi] !== 2) continue;
         const tag = TERRAIN[fi];
         const isShore = SHORE.has(fi);
-        if (tag !== 0 && tag !== 3 && tag !== 4 && tag !== 5 && tag !== 8 && !isShore) continue;
+        if (tag !== 0 && tag !== 3 && tag !== 4 && tag !== 5 && tag !== 6 && tag !== 7 && tag !== 8 && tag !== 9 && !isShore) continue;
         const [cx, cy] = worldToScreen(-HALF + (gx + 0.5) * CS, -HALF + (gy + 0.5) * CS);
         if (cx < -hw || cx > W + hw || cy < -hh || cy > H + hh) continue;
+        if (tag === 6 || tag === 7) {
+          // Ice / navigable ice (G1): crack lines + a glint, so ice
+          // reads as a frozen surface, not flat pale blue. Navigable
+          // ice (7) gets a darker vein so the two stay distinct.
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = tag === 6 ? 'rgba(255,255,255,0.45)' : 'rgba(38,84,124,0.35)';
+          for (let s = 0; s < 2; s++) {
+            const ax = cx + (groundHash(gx, gy, 113 + s * 7) - 0.5) * hw * 1.1;
+            const ay = cy + (groundHash(gx, gy, 127 + s * 7) - 0.5) * hh * 1.1;
+            const len = hw * (0.18 + groundHash(gx, gy, 131 + s * 7) * 0.16);
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + len, ay + len * 0.28); ctx.lineTo(ax + len * 1.5, ay - len * 0.12); ctx.stroke();
+          }
+          const qx = cx + (groundHash(gx, gy, 137) - 0.5) * hw * 1.2;
+          const qy = cy + (groundHash(gx, gy, 139) - 0.5) * hh * 1.2;
+          ctx.fillStyle = 'rgba(255,255,255,0.50)';
+          ctx.fillRect(qx, qy, Math.max(1.5, hw * 0.07), Math.max(1, hh * 0.07));
+          continue;
+        }
+        if (tag === 9) {
+          // Mangrove shallows (G1): dark root specks + light leaf
+          // glints over the green water, so the swamp reads dense.
+          ctx.fillStyle = 'rgba(22,48,32,0.30)';
+          for (let s = 0; s < 3; s++) {
+            const px = cx + (groundHash(gx, gy, 149 + s * 7) - 0.5) * hw * 1.2;
+            const py = cy + (groundHash(gx, gy, 151 + s * 7) - 0.5) * hh * 1.2;
+            ctx.fillRect(px, py, Math.max(2, hw * 0.11), Math.max(1, hh * 0.08));
+          }
+          ctx.fillStyle = 'rgba(196,232,178,0.28)';
+          const px = cx + (groundHash(gx, gy, 157) - 0.5) * hw * 1.1;
+          const py = cy + (groundHash(gx, gy, 163) - 0.5) * hh * 1.1;
+          ctx.fillRect(px, py, Math.max(1.5, hw * 0.08), Math.max(1, hh * 0.08));
+          continue;
+        }
         if (tag === 5) {
           // Snow: soft drifts — one shadow-blue patch and one
           // white glint per cell.
@@ -21015,6 +21048,17 @@ function draw() {
         if (FOG[fi] !== 2) continue;
         const tag = TERRAIN[fi];
         if (tag !== 1 && tag !== 2) continue;
+        // Shore foam (G2): shallows get an animated foam dash on the
+        // same 4-phase clock — the water's edge breathes instead of
+        // ending in a hard line.
+        if (tag === 2 && groundHash(gx, gy, 167 + wphase) > 0.55) {
+          const [fcx, fcy] = worldToScreen(-HALF + (gx + 0.5) * CS, -HALF + (gy + 0.5) * CS);
+          if (fcx >= -hw && fcx <= W + hw && fcy >= -hh && fcy <= H + hh) {
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.fillRect(fcx + (groundHash(gx, gy, 173) - 0.5) * hw, fcy + (groundHash(gx, gy, 179) - 0.5) * hh, Math.max(2, hw * 0.30), Math.max(1, hh * 0.07));
+            ctx.fillStyle = 'rgba(228,244,255,0.32)';
+          }
+        }
         if (groundHash(gx, gy, 61 + wphase) <= 0.88) continue;
         const [cx, cy] = worldToScreen(-HALF + (gx + 0.5) * CS, -HALF + (gy + 0.5) * CS);
         if (cx < -hw || cx > W + hw || cy < -hh || cy > H + hh) continue;
