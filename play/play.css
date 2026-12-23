@@ -1236,3 +1236,44 @@ body:not(.in-match) .playback-bar {
   .ad-slot-box { max-width: 100%; height: auto; aspect-ratio: 300 / 250; }
   .cq-row { padding: 6px 0; }
 }
+
+/* G6 polish (2026-12-23, graphics focus): visual hierarchy only —
+   no text, layout flow or behaviour changes. Overlay titles read
+   as titles (letterspaced, warm shadow, gold hairline under the
+   subtitle), buttons gain a gentle hover lift and a visible
+   keyboard focus ring, the end-of-match score table separates its
+   header and total rows so the eye lands on the result first, and
+   lobby section headings get a hairline rule. Pure CSS: applies at
+   every quality level (it is chrome, not a world pass). */
+.overlay-card .game-title-sm {
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 0 rgba(246, 236, 215, 0.9), 0 2px 6px rgba(61, 42, 18, 0.18);
+}
+.overlay-card .overlay-sub {
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(138, 90, 16, 0.35);
+  box-shadow: 0 1px 0 rgba(246, 236, 215, 0.55);
+}
+.btn { transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease; }
+.btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(43, 29, 8, 0.28); }
+.btn:focus-visible, .btn-quiet:focus-visible, .lang-select:focus-visible {
+  outline: 2px solid #8a5a10;
+  outline-offset: 2px;
+}
+.end-score thead th {
+  border-bottom: 2px solid rgba(61, 42, 18, 0.55);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 12.5px;
+  padding-bottom: 5px;
+}
+.end-score tbody tr:nth-child(even) td, .end-score tbody tr:nth-child(even) th {
+  background: rgba(138, 90, 16, 0.07);
+}
+.end-score .end-score-total th, .end-score .end-score-total td {
+  border-top: 2px solid rgba(61, 42, 18, 0.55);
+  background: rgba(201, 162, 39, 0.14);
+  padding-top: 5px;
+}
+.lobby-h { border-bottom: 1px solid rgba(138, 90, 16, 0.30); padding-bottom: 4px; }
+.games-list > *:hover { background: rgba(201, 162, 39, 0.10); }
