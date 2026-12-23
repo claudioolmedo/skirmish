@@ -13104,6 +13104,26 @@ function treeHash(x, y, salt) {
   return (h >>> 0) / 4294967296;
 }
 
+// Ground detail (presentation only): the ground draw historically
+// filled every land cell with one of two flat checker greens, so
+// flat ground read as a two-colour checkerboard with no texture at
+// any Quality level (diagnosis: bot-loop run #1079,
+// ground-render-diagnosis.md). groundHash is the treeHash mixing
+// pattern keyed on integer cell coordinates: a deterministic [0,1)
+// per (cell, salt), so the variation below is stable across frames
+// and identical for every viewer of the same cell — the sim, its
+// state and the golden hash never see it.
+function groundHash(gx, gy, salt) {
+  let h = Math.imul((gx + 1) ^ Math.imul(salt + 1, 0x9E3779B1), 0x85EBCA6B);
+  h ^= Math.imul(gy + 1, 0xC2B2AE35);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85EBCA6B);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xC2B2AE35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
 // Fall direction (screen angle) for a tree at (x, y): away from
 // its last cutter when a hit is on record, else a fixed
 // per-position direction.
@@ -20823,6 +20843,17 @@ function draw() {
       const hN = gy > 0 ? HEIGHTS[fi - GW] : hgt;
       const relief = Math.max(-0.30, Math.min(0.30,
         0.24 * (2 * (hE - hW) + (hS - hN)) / 3));
+      // Ground detail (presentation only): deterministic per-cell
+      // tone variation — a fine grain keyed on the cell plus a
+      // broad patch term keyed on the 4x4 block, so flat ground
+      // gains texture at play zoom and soft tonal patches when
+      // zoomed out. Bounded to ±0.085 of shade(), well under the
+      // relief term's own ±0.30, so terrain-type colours and the
+      // hillshade stay legible. Flows through the same shade()
+      // calls as the relief, so fog dimming (applied later)
+      // treats detail and base identically.
+      const gtone = (groundHash(gx, gy, 5) - 0.5) * 0.11
+        + (groundHash(gx >> 2, gy >> 2, 9) - 0.5) * 0.06;
       if (hgt > 0) {
         // The step: the level below shows as two faces. The SE
         // face (screen lower-right) sits opposite the light and
@@ -20848,9 +20879,9 @@ function draw() {
         for (let k = 2; k <= hgt - lowN - 1; k++) {
           diamond(cx, cy + k * ELEV_LIFT * camS, hw, hh, shade(base, -0.25 - 0.08 * (k - 1)));
         }
-        diamond(cx, cy, hw, hh, shade(base, hgt * 0.09 + relief));
+        diamond(cx, cy, hw, hh, shade(base, hgt * 0.09 + relief + gtone));
       } else {
-        diamond(cx, cy, hw, hh, shade(base, relief));
+        diamond(cx, cy, hw, hh, shade(base, relief + gtone));
       }
     }
   }
@@ -20873,6 +20904,51 @@ function draw() {
         ctx.lineTo(cx - hw, cy);
         ctx.closePath();
         ctx.stroke();
+      }
+    }
+  }
+  // Ground detail speckle pass (presentation only): tiny grass
+  // marks inside currently-visible land/dirt cells, placed
+  // deterministically from groundHash so they never shimmer
+  // between frames. Gated by Q.groundDetail (LOW sheds it, like
+  // the grid strokes) and by on-screen cell size — below ~12 px
+  // half-width the marks would alias into noise, and the per-cell
+  // tone variation above still carries the texture there. Only
+  // fog==2 cells: explored-but-unseen ground keeps its flat dim
+  // read, so the pass leaks no information.
+  if (Q.groundDetail && hw >= 12) {
+    for (let gy = 0; gy < GH; gy++) {
+      for (let gx = 0; gx < GW; gx++) {
+        const fi = gy * GW + gx;
+        if (FOG[fi] !== 2) continue;
+        const tag = TERRAIN[fi];
+        if (tag !== 0 && tag !== 3) continue;
+        const [cx, cy] = worldToScreen(-HALF + (gx + 0.5) * CS, -HALF + (gy + 0.5) * CS);
+        if (cx < -hw || cx > W + hw || cy < -hh || cy > H + hh) continue;
+        const tuft = tag === 0 ? 'rgba(24,52,20,0.28)' : 'rgba(62,44,24,0.25)';
+        const speck = tag === 0 ? 'rgba(214,236,170,0.20)' : 'rgba(240,220,170,0.20)';
+        ctx.lineWidth = 1;
+        // Two grass tufts: three short blades from a hashed
+        // anchor point inside the diamond.
+        for (let s = 0; s < 2; s++) {
+          const ax = cx + (groundHash(gx, gy, 21 + s * 7) - 0.5) * hw * 1.1;
+          const ay = cy + (groundHash(gx, gy, 29 + s * 7) - 0.5) * hh * 1.1;
+          const bl = hh * (0.22 + groundHash(gx, gy, 33 + s * 7) * 0.18);
+          ctx.strokeStyle = tuft;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ax - bl * 0.28, ay - bl);
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ax, ay - bl * 1.15);
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ax + bl * 0.28, ay - bl);
+          ctx.stroke();
+        }
+        // One light speck (a dry patch / pebble glint).
+        const px = cx + (groundHash(gx, gy, 47) - 0.5) * hw * 1.2;
+        const py = cy + (groundHash(gx, gy, 53) - 0.5) * hh * 1.2;
+        ctx.fillStyle = speck;
+        ctx.fillRect(px, py, Math.max(1.5, hw * 0.07), Math.max(1, hh * 0.07));
       }
     }
   }

@@ -38,6 +38,7 @@ export const LEVEL_SETTINGS = Object.freeze({
   low: Object.freeze({
     tier: 8, tierDir: '', dprCap: 1,
     shadows: false, groundStrokes: false, pathLines: false,
+    groundDetail: false,
     projTrail: false, idLabels: false,
     // Corpses (the death fall + fading body decals) are the
     // FIRST cosmetic shed as the level steps down — pure
@@ -49,6 +50,7 @@ export const LEVEL_SETTINGS = Object.freeze({
   medium: Object.freeze({
     tier: 16, tierDir: 'tier16', dprCap: 1.5,
     shadows: true, groundStrokes: true, pathLines: true,
+    groundDetail: true,
     // idLabels stays false at EVERY level: the unit entity id is
     // debug-grade detail, and at medium/high it leaked into the
     // player view as small unlabelled numbers under villagers'
@@ -60,6 +62,7 @@ export const LEVEL_SETTINGS = Object.freeze({
   high: Object.freeze({
     tier: 32, tierDir: 'tier32', dprCap: 2,
     shadows: true, groundStrokes: true, pathLines: true,
+    groundDetail: true,
     projTrail: true, idLabels: false,
     corpses: true,
   }),
