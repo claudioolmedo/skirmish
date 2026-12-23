@@ -137,3 +137,13 @@ test('v3 surfaces: ice cracks, mangrove roots, shore foam are wired', () => {
   assert.ok(appJs.includes('167 + wphase'), 'shore foam cycles with shimmer phase');
   assert.ok(appJs.includes("tag === 2 && groundHash(gx, gy, 167 + wphase) > 0.55"), 'foam limited to shallows');
 });
+
+test('G3 ambient: chimney wisp and construction dust are wired and gated', () => {
+  assert.ok(appJs.includes('G3 ambient life'), 'ambient pass present');
+  assert.ok(appJs.includes('Q.groundDetail && b.kind !== 1'), 'ambient pass gated by groundDetail');
+  assert.ok(appJs.includes('rgba(225,228,232'), 'light chimney wisp colour');
+  assert.ok(appJs.includes('rgba(196,178,138'), 'tan work-dust colour');
+  assert.ok(appJs.includes('b.complete && b.hpFrac > 0.999'), 'wisp only on undamaged complete buildings');
+  assert.ok(appJs.includes('nowA / 2600'), 'wisp uses a slow 2600ms cycle');
+  assert.ok(appJs.includes('nowA / 1100'), 'dust uses a 1100ms cycle');
+});

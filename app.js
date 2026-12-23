@@ -14396,6 +14396,44 @@ function drawBuilding(b, all) {
   } else {
     drawHouse(b);
   }
+  // G3 ambient life (presentation only): a complete, undamaged
+  // building breathes a thin light chimney wisp; a foundation
+  // under construction kicks up small tan work-dust puffs at its
+  // base. Both gated by Q.groundDetail (LOW sheds them, like
+  // every cosmetic pass). Distinct from the dark damage smoke
+  // below (§10.3): light grey, slower, smaller. The sim never
+  // sees any of it.
+  if (Q.groundDetail && b.kind !== 1 && b.kind !== 9 && b.kind !== 14) {
+    const [ax, ay] = worldToScreen(b.x, b.y);
+    const nowA = performance.now();
+    const seedA = b.id * 1.71;
+    if (b.complete && b.hpFrac > 0.999) {
+      const topY = ay - (b.size === 3 ? 5.3
+        : TALL_FIRE_Y[b.kind] ?? (b.size === 1 ? 2.4 : 4.2)) * camS;
+      for (let k = 0; k < 2; k++) {
+        const cyc = ((nowA / 2600) + seedA * 0.07 + k * 0.5) % 1;
+        const px = ax + Math.sin(seedA * 5 + k * 2.1) * 0.5 * camS
+          + cyc * 0.9 * camS;
+        const py = topY - cyc * 2.2 * camS;
+        const r = (0.35 + cyc * 0.8) * camS;
+        ctx.fillStyle = `rgba(225,228,232,${(0.20 * (1 - cyc)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (!b.complete) {
+      for (let k = 0; k < 2; k++) {
+        const cyc = ((nowA / 1100) + seedA * 0.11 + k * 0.5) % 1;
+        const px = ax + Math.sin(seedA * 9 + k * 2.7) * b.size * 0.8 * camS;
+        const py = ay - cyc * 0.7 * camS;
+        const r = (0.30 + cyc * 0.55) * camS;
+        ctx.fillStyle = `rgba(196,178,138,${(0.22 * (1 - cyc)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
   // Fire/smoke by damage fraction (milestone §10.3): complete,
   // non-farm buildings only — a foundation has nothing to burn.
   if (b.complete && b.kind !== 1) {
