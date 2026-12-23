@@ -152,14 +152,20 @@ export const MM_MANGROVE_DIM = '#4f7a62';
 // passes `tonal: true` (app.js passes Q.groundDetail — LOW sheds it,
 // like every cosmetic pass), each terrain cell is shaded by a
 // bounded per-cell factor from the same hash family: fine grain
-// (salt 5) picks one of four factors in [0.90, 1.10], and a coarse
+// (salt 5) picks one of four factors in [0.80, 1.20], and a coarse
 // 4x4 patch term (salt 9) can shift it one step. The SAME factor
 // applies to a cell's FULL and DIM variants, so dimmed explored
 // ground stays dimmer than its live colour (factor ratio preserves
 // the ~0.55 DIM/FULL luminance gap). Shroud cells are never toned.
 // Without `tonal`, rendering is byte-identical to the pre-G6 pass —
 // the headless palette pins (mmdim etc.) rely on that.
-export const MM_TONE_FACTORS = [0.90, 0.96, 1.03, 1.10];
+// Legibility widening (run #1121): the first cut's [0.90, 1.10]
+// spread was code-verified but read as flat in six straight live
+// sessions (#1115–#1121) — at minimap scale a cell is ~1 px and a
+// ±10% step vanishes. The factors are widened to [0.80, 1.20]
+// (mean exactly 1.00, ordering and the FULL/DIM relationship
+// unchanged) so the tonal mosaic is actually visible to a player.
+export const MM_TONE_FACTORS = [0.80, 0.93, 1.07, 1.20];
 export function mmToneHash(gx, gy, salt) {
   let h = Math.imul((gx + 1) ^ Math.imul(salt + 1, 0x9E3779B1), 0x85EBCA6B);
   h ^= Math.imul(gy + 1, 0xC2B2AE35);
