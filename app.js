@@ -12983,6 +12983,16 @@ function diamond(cx, cy, hw, hh, fill) {
 
 function shadow(sx, sy, rx) {
   if (!Q.shadows) return; // cosmetic: LOW sheds shadows first
+  // G3 contact-shadow richness: a wide soft halo under the core
+  // grounds units/buildings/nodes on the terrain instead of a
+  // single flat ellipse. Gated by Q.groundDetail (LOW sheds it,
+  // like every detail pass); the core ellipse is unchanged.
+  if (Q.groundDetail) {
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, rx * 1.45, (rx * 1.45) / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
   ctx.ellipse(sx, sy, rx, rx / 2, 0, 0, Math.PI * 2);
