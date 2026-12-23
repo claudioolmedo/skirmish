@@ -6,8 +6,11 @@
 // terrain". The fix is presentation-only, inside play/minimap.js:
 //   1. mmToneHash — the groundHash mixing pattern keyed on cell
 //      coords, deterministic [0,1) per (cell, salt).
-//   2. mmToneColor — bounded factors [0.90..1.10] (fine grain salt 5,
+//   2. mmToneColor — bounded factors [0.80..1.20] (fine grain salt 5,
 //      coarse 4x4 patch salt 9), cached per (colour, bucket).
+//      Widened in run #1121: the [0.90..1.10] first cut was never
+//      visible live (#1115–#1121); a legibility pin below requires
+//      the rendered land tones to span a >=1.30 luminance ratio.
 //   3. renderMinimap applies the tone only when state.tonal is true
 //      (app.js passes Q.groundDetail; LOW sheds it) and never to
 //      shroud cells; the same factor hits a cell's FULL and DIM
@@ -77,9 +80,17 @@ test('mmToneHash is deterministic and in [0,1)', () => {
 });
 
 test('tone factors are bounded and centred on 1', () => {
-  for (const f of MM_TONE_FACTORS) assert.ok(f >= 0.88 && f <= 1.12, `factor ${f}`);
+  for (const f of MM_TONE_FACTORS) assert.ok(f >= 0.78 && f <= 1.22, `factor ${f}`);
   const mean = MM_TONE_FACTORS.reduce((a, b) => a + b, 0) / MM_TONE_FACTORS.length;
   assert.ok(Math.abs(mean - 1) <= 0.03, `mean ${mean}`);
+});
+
+test('tone spread is wide enough to read at minimap scale (run #1121)', () => {
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const ctx = makeCtx(); renderMinimap(ctx, g, terrainState({ tonal: true }));
+  const lums = ctx.fills.map((f) => lum(f.style));
+  const spread = Math.max(...lums) / Math.min(...lums);
+  assert.ok(spread >= 1.30, `land tone luminance spread ${spread}`);
 });
 
 test('tonal OFF renders the flat palette exactly (pre-G6 behaviour)', () => {
@@ -100,7 +111,7 @@ test('tonal ON: land gains several distinct tones, deterministically', () => {
   const base = lum(MM_LAND[0]);
   for (const f of a.fills) {
     const ratio = lum(f.style) / base;
-    assert.ok(ratio >= 0.85 && ratio <= 1.16, `tone ratio ${ratio}`);
+    assert.ok(ratio >= 0.75 && ratio <= 1.26, `tone ratio ${ratio}`);
   }
 });
 
