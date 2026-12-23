@@ -162,7 +162,7 @@ test('G3 ambient: chimney wisp and construction dust are wired and gated', () =>
   // edge, not the slab-swallowed base centre.
   assert.ok(appJs.includes('function drawChimneyWisp(ax, topY, seedA)'), 'wisp extracted to a helper');
   assert.ok(appJs.includes('drawChimneyWisp(ax, topY, seedA)'), 'buildings call the wisp helper');
-  assert.ok(appJs.includes('drawChimneyWisp(sx, sy - 5.4 * camS, i * 1.71)'), 'TC branch calls the wisp helper at HP-bar height');
+  assert.ok(appJs.includes('drawChimneyWisp(sx, sy - 8.6 * camS, i * 1.71)'), 'TC branch calls the wisp helper at roof height (8.6 — HP-bar height 5.4 rose only to the eave, run #1114 live proof)');
   assert.ok(appJs.includes('Q.groundDetail && hp >= maxHp * 0.85'), 'TC wisp gated, threshold 85% (Scout drain makes full-HP practically never — run #1114 live proof)');
   assert.ok(appJs.includes('const baseY = ay + b.size * camS'), 'dust born at the footprint front edge');
   assert.ok(appJs.includes('baseY - cyc * 1.8 * camS'), 'dust rises 1.8 * camS from the front edge');

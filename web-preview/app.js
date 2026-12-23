@@ -21393,18 +21393,25 @@ function draw() {
           // chimney wisp as the buildings — it is an entity,
           // not a sim.buildings() entry, so drawBuilding's pass
           // never reached it (run #1113 diagnosis). Anchored at
-          // the HP-bar height over the roof (sy - 5.4 * camS),
-          // gated like every cosmetic pass. Threshold is 85%,
-          // not the buildings' >99.9%: the enemy Scout's drain
-          // (D11) shaves the TC from ~01:00 in nearly every
-          // match, so a full-HP gate made the wisp practically
-          // never visible — proven live in run #1114's first
-          // verification (65 s+ of zoomed watching, NOT SEEN,
-          // while House/Barracks wisps showed in the same
-          // frames). Below 85% the damage fire alone speaks.
+          // the roof height (sy - 8.6 * camS), gated like every
+          // cosmetic pass. Threshold is 85%, not the buildings'
+          // >99.9%: the enemy Scout's drain (D11) shaves the TC
+          // from ~01:00 in nearly every match, so a full-HP gate
+          // made the wisp practically never visible — proven live
+          // in run #1114's first verification (65 s+ of zoomed
+          // watching, NOT SEEN, while House/Barracks wisps showed
+          // in the same frames). Below 85% the damage fire alone
+          // speaks. Anchor history: the first live check of the
+          // 85% cut DID draw the puffs (cycling on the front
+          // facade) but anchored at the HP-bar height
+          // (sy - 5.4 * camS) they rose only to the eave and
+          // never cleared the roof peak/cupola — the TC sprite
+          // is far taller than the HP-bar offset. Anchor raised
+          // to sy - 8.6 * camS so the 3.0 * camS rise clears the
+          // roofline and reads as chimney smoke against the sky.
           if (Q.groundDetail && hp >= maxHp * 0.85) {
             const [sx, sy] = worldToScreen(wx, wy);
-            drawChimneyWisp(sx, sy - 5.4 * camS, i * 1.71);
+            drawChimneyWisp(sx, sy - 8.6 * camS, i * 1.71);
           }
           // M5: a Town Center under attack shows its HP like any
           // unit — razing it is how matches end.
