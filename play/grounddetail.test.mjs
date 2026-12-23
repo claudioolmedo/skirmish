@@ -117,6 +117,19 @@ test('quality settings: LOW sheds ground detail, MEDIUM/HIGH keep it', () => {
   assert.equal(LEVEL_SETTINGS.high.groundDetail, true);
 });
 
+test('G5 node glints: mines sparkle and berries densify, gated by groundDetail', () => {
+  assert.ok(appJs.includes('function drawNodeGlints(sx, sy, wx, wy, kind)'), 'glint overlay present');
+  assert.ok(appJs.includes("if (!Q.groundDetail) return;"), 'overlay sheds at LOW');
+  assert.ok(appJs.includes('Math.floor(Date.now() / 700) % 4'), 'twinkle shares the shimmer clock');
+  assert.ok(appJs.includes('treeHash(wx, wy, 181 + s * 7)'), 'berry dots hash-placed per node');
+  assert.ok(appJs.includes('treeHash(wx, wy, 211 + s * 7)'), 'mine glints hash-placed per node');
+  assert.ok(appJs.includes("drawNodeGlints(sx, sy, wx, wy, 'gold')"), 'gold overlay wired');
+  assert.ok(appJs.includes("drawNodeGlints(sx, sy, wx, wy, 'stone')"), 'stone overlay wired');
+  assert.ok(appJs.includes("drawNodeGlints(sx, sy, wx, wy, 'berry')"), 'berry overlay wired');
+  // The overlay must run on the sprite path too, not only the vector fallback.
+  assert.ok(appJs.includes("drawSpriteW(NODE_ART.img.gold, sx, sy, 2.6) || drawSpriteW(SPRITES.gold, sx, sy, 2.6)"), 'gold sprite path falls into overlay');
+});
+
 test('v3 surfaces: ice cracks, mangrove roots, shore foam are wired', () => {
   assert.ok(appJs.includes('tag !== 6 && tag !== 7'), 'ice tags admitted to speckle pass');
   assert.ok(appJs.includes('groundHash(gx, gy, 113 + s * 7)'), 'ice crack placement hashed');
