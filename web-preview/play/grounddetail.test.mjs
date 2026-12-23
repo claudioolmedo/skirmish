@@ -116,3 +116,11 @@ test('quality settings: LOW sheds ground detail, MEDIUM/HIGH keep it', () => {
   assert.equal(LEVEL_SETTINGS.medium.groundDetail, true);
   assert.equal(LEVEL_SETTINGS.high.groundDetail, true);
 });
+
+test('v3 surfaces: ice cracks, mangrove roots, shore foam are wired', () => {
+  assert.ok(appJs.includes('tag !== 6 && tag !== 7'), 'ice tags admitted to speckle pass');
+  assert.ok(appJs.includes('groundHash(gx, gy, 113 + s * 7)'), 'ice crack placement hashed');
+  assert.ok(appJs.includes('groundHash(gx, gy, 149 + s * 7)'), 'mangrove root placement hashed');
+  assert.ok(appJs.includes('167 + wphase'), 'shore foam cycles with shimmer phase');
+  assert.ok(appJs.includes("tag === 2 && groundHash(gx, gy, 167 + wphase) > 0.55"), 'foam limited to shallows');
+});
