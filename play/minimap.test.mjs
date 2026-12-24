@@ -16,6 +16,8 @@ import {
   NODE_COLORS,
   ALERT_COLOR,
   MM_NODE_RING,
+  NODE_COLORS_TONAL,
+  nodeDotColor,
   nodeDotRadius,
 } from './minimap.js';
 
@@ -293,7 +295,17 @@ test('G6 node dots: tonal pass enlarges dots x1.7 and rings each live node; plai
   const toned = nodeDotRadius(4, 0.54, true);
   assert.ok(near(toned, plain * 1.7), `tonal radius ${toned} vs plain ${plain}`);
   assert.ok(plain >= 1.1, 'plain radius keeps the visibility floor');
-  assert.equal(MM_NODE_RING, 'rgba(5, 7, 10, 0.85)');
+  assert.equal(MM_NODE_RING, 'rgba(5, 7, 10, 0.55)');
+  // v3 (#1138): the tonal centre is a brightened variant of the plain
+  // colour for every kind; stone lifts to near-white and tree to a
+  // vivid green so the two can no longer merge at native size.
+  for (let k = 0; k < NODE_COLORS.length; k++) {
+    assert.equal(nodeDotColor(k, false), NODE_COLORS[k], `plain kind ${k} unchanged`);
+    assert.equal(nodeDotColor(k, true), NODE_COLORS_TONAL[k], `tonal kind ${k}`);
+    assert.notEqual(NODE_COLORS_TONAL[k], NODE_COLORS[k], `tonal kind ${k} differs`);
+  }
+  assert.equal(NODE_COLORS_TONAL[3], '#eef1f5', 'stone reads near-white in tonal');
+  assert.equal(NODE_COLORS_TONAL[0], '#4caf50', 'tree reads vivid green in tonal');
   const g = createMinimap({ worldHalf: H, ...MM });
   const nodes = [
     { x: 0, y: 0, kind: 2, amount: 800 }, // gold, live

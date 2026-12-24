@@ -216,7 +216,7 @@ export function mmToneColor(hex, gx, gy) {
 // shroud hue family, so the dot separates from ANY terrain colour
 // behind it while the palette itself is unchanged. Without `tonal`
 // the node pass is byte-identical to before.
-export const MM_NODE_RING = 'rgba(5, 7, 10, 0.85)';
+export const MM_NODE_RING = 'rgba(5, 7, 10, 0.55)';
 export function nodeDotRadius(cellSize, scale, tonal) {
   const base = Math.max(1.1, cellSize * scale * 0.32);
   // x1.7 (was x1.35 in the first #1137 cut): the first cut's live
@@ -225,6 +225,19 @@ export function nodeDotRadius(cellSize, scale, tonal) {
   // merged into the terrain. Native minimap size is the binding
   // constraint, so the dot itself has to be bigger.
   return tonal ? base * 1.7 : base;
+}
+// G6 node-dot v3 (bot-loop #1138): the #1137 second live read found
+// the 1.5 px dark ring DOMINATED the dot at 1x — stone and tree both
+// read as dark specks because the eye got the ring, not the centre.
+// v3 inverts the emphasis: the tonal pass fills with a brightened,
+// saturated variant of each node colour (same hues; stone lifts to
+// near-white so it can never merge with dark land, tree lifts to a
+// vivid green distinct from the moss terrain) and the ring thins to
+// 1 px at lower alpha — a hairline separator, not the message.
+// The plain (LOW) pass keeps NODE_COLORS byte-identical.
+export const NODE_COLORS_TONAL = ['#4caf50', '#ff5c93', '#ffe14d', '#eef1f5', '#a5e075', '#d4693a', '#e08d57', '#a5e6f7', '#3fa9cf', '#7ce3c0'];
+export function nodeDotColor(kind, tonal) {
+  return (tonal ? NODE_COLORS_TONAL[kind] : NODE_COLORS[kind]) || '#ffffff';
 }
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
 export const VIEWPORT_COLOR = 'rgba(255, 255, 255, 0.9)';
@@ -370,15 +383,16 @@ export function renderMinimap(ctx, g, state) {
   for (const n of state.nodes || []) {
     if (n.amount <= 0) continue;
     const [mx, my] = worldToMinimap(g, n.x, n.y);
-    ctx.fillStyle = NODE_COLORS[n.kind] || '#ffffff';
+    ctx.fillStyle = nodeDotColor(n.kind, state.tonal);
     ctx.beginPath();
     ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
     ctx.fill();
     // G6 legibility ring (see MM_NODE_RING): only in the tonal
     // (groundDetail) pass, so LOW keeps the plain dots exactly.
+    // v3: hairline 1 px — the bright centre carries the type.
     if (state.tonal) {
       ctx.strokeStyle = MM_NODE_RING;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
       ctx.stroke();
