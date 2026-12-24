@@ -13328,6 +13328,37 @@ function drawTreeImage(im, sx, sy, wx, wy, opts = {}) {
   ctx.restore();
 }
 
+// G5 canopy depth (presentation only): the tree sprites read as
+// one flat lit plane — no shadow/light modelling inside the crown
+// (bot-loop queue G5, runs #1108–#1135). Two soft hash-jittered
+// layers over the canopy zone — a cool shadow low in the crown and
+// a warm light high in it — give the canopy depth without touching
+// the protected silhouettes or any art asset. Gated by
+// Q.groundDetail like every cosmetic pass (LOW sheds it). The sim,
+// its state and the golden hash never see any of it.
+function drawCanopyDepth(sx, sy, wx, wy, opts = {}) {
+  if (!Q.groundDetail) return;
+  const u = camS * (opts.scale ?? 1);
+  const h = TREE_H * u;
+  const jx = (treeHash(wx, wy, 301) - 0.5) * 0.5 * u;
+  const jy = (treeHash(wx, wy, 307) - 0.5) * 0.3 * u;
+  ctx.save();
+  ctx.translate(sx + (opts.ox || 0), sy);
+  if (opts.rot) ctx.rotate(opts.rot);
+  if (opts.flip) ctx.scale(-1, 1);
+  // Shadow layer: low-left of the crown centre.
+  ctx.fillStyle = 'rgba(10,32,16,0.20)';
+  ctx.beginPath();
+  ctx.ellipse(jx - 0.45 * u, -h * 0.58 + jy + 0.35 * u, 1.30 * u, 0.95 * u, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  // Light layer: high-right of the crown centre.
+  ctx.fillStyle = 'rgba(216,255,176,0.14)';
+  ctx.beginPath();
+  ctx.ellipse(jx + 0.50 * u, -h * 0.66 + jy - 0.30 * u, 1.05 * u, 0.78 * u, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawTree(sx, sy, frac = 1, wx = 0, wy = 0) {
   const u = camS;
   shadow(sx, sy, 1.5 * u);
@@ -13366,6 +13397,7 @@ function drawTree(sx, sy, frac = 1, wx = 0, wy = 0) {
   if (spriteReady(im)) {
     drawTreeImage(treeTinted(im, bucket), sx, sy, wx, wy,
       { flip, scale, rot: lean + wob, ox });
+    drawCanopyDepth(sx, sy, wx, wy, { flip, scale, rot: lean + wob, ox });
     return;
   }
   if (drawSpriteH(SPRITES.tree, sx, sy, 4.4)) return;

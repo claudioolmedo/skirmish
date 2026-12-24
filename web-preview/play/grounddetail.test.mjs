@@ -213,3 +213,18 @@ test('G3 ambient: chimney wisp and construction dust are wired and gated', () =>
   assert.ok(appJs.includes('baseY - cyc * 1.8 * camS'), 'dust rises 1.8 * camS from the front edge');
   assert.ok(appJs.includes('0.55 + cyc * 1.30'), 'dust radius floor (G3-final)');
 });
+
+test('G5 canopy depth (run #1135): two soft layers over the tree sprite, gated', () => {
+  assert.ok(appJs.includes('function drawCanopyDepth(sx, sy, wx, wy, opts = {})'), 'canopy depth pass present');
+  assert.ok(appJs.includes('G5 canopy depth'), 'canopy pass labelled');
+  // The pass must shed at LOW like every cosmetic pass.
+  const pass = appJs.slice(appJs.indexOf('function drawCanopyDepth'), appJs.indexOf('function drawTree('));
+  assert.ok(pass.includes('if (!Q.groundDetail) return;'), 'canopy pass gated by groundDetail');
+  // Two layers: a cool shadow low in the crown, a warm light high in it.
+  assert.ok(pass.includes("rgba(10,32,16,0.20)"), 'canopy shadow layer colour/alpha floor');
+  assert.ok(pass.includes("rgba(216,255,176,0.14)"), 'canopy light layer colour/alpha floor');
+  assert.ok(pass.includes('treeHash(wx, wy, 301)'), 'canopy jitter hash-placed per tree (salt 301)');
+  assert.ok(pass.includes('treeHash(wx, wy, 307)'), 'canopy jitter hash-placed per tree (salt 307)');
+  // Wired on the sprite path of drawTree, after the sprite itself.
+  assert.ok(appJs.includes('drawCanopyDepth(sx, sy, wx, wy, { flip, scale, rot: lean + wob, ox })'), 'canopy pass wired in drawTree sprite path');
+});
