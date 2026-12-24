@@ -272,6 +272,21 @@ export const MM_BERRY_RING = 'rgba(255, 238, 246, 0.95)';
 export function nodeRingColor(kind, tonal) {
   return tonal && kind === 1 ? MM_BERRY_RING : MM_NODE_RING;
 }
+// G6 node-dot v7 (bot-loop #1142): v6's live read was PARTIAL — the
+// new stone square and berry ring exist in the served build, but at
+// the native radius (~1.9 px) neither survives at 1x: stone read as
+// 1-2 px white specks (3/10) and berries as tiny pink specks with no
+// discernible ring (3/10). The shape/ring channels are capped by
+// SIZE, so v7 imposes an ABSOLUTE MINIMUM radius in device pixels
+// for the two weak kinds in the tonal pass only: stone squares and
+// berry dots never draw below MM_MIN_NODE_R px half-extent, however
+// small the cell/scale product is. Berries also get a 2 px ring so
+// the light halo has the width to register. Other kinds keep their
+// v4-v6 radii exactly; the plain (LOW) pass is byte-identical.
+export const MM_MIN_NODE_R = 3.0;
+export function nodeRingWidth(kind, tonal) {
+  return tonal && kind === 1 ? 2 : 1;
+}
 // G6 node-dot v5 (bot-loop #1140): v4's live read scored tree
 // legibility 4/10 — the forest read as a speckled green mass and
 // the individual diamond shape did not survive at native size.
@@ -290,10 +305,12 @@ export function forestMassRadius(kind, cellSize, scale, tonal) {
   return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 2.1;
 }
 export function nodeDotRadiusFor(kind, cellSize, scale, tonal) {
-  const r = nodeDotRadius(cellSize, scale, tonal);
+  let r = nodeDotRadius(cellSize, scale, tonal);
   if (nodeDotShape(kind, tonal) === 'diamond') return r * 1.25;
   // v6: berries grow x1.3 in the tonal pass (size channel).
-  if (tonal && kind === 1) return r * 1.3;
+  if (tonal && kind === 1) r = r * 1.3;
+  // v7: absolute minimum size for stone + berries (tonal only).
+  if (tonal && (kind === 1 || kind === 3)) return Math.max(r, MM_MIN_NODE_R);
   return r;
 }
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
@@ -479,7 +496,8 @@ export function renderMinimap(ctx, g, state) {
     // the new square shape.
     if (state.tonal) {
       ctx.strokeStyle = nodeRingColor(n.kind, state.tonal);
-      ctx.lineWidth = 1;
+      // v7: berry ring is 2 px wide (nodeRingWidth); others stay 1.
+      ctx.lineWidth = nodeRingWidth(n.kind, state.tonal);
       traceDot();
       ctx.stroke();
     }
