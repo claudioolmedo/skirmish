@@ -287,6 +287,27 @@ export const MM_MIN_NODE_R = 3.0;
 export function nodeRingWidth(kind, tonal) {
   return tonal && kind === 1 ? 2 : 1;
 }
+// G6 node-dot v8 (bot-loop #1143): v7's live read scored the map
+// 4/10 overall — the 3.0 px floor helped (+1 stone, +1 berries)
+// but stone still read as ~3-4 px whitish squares and the berry
+// dots MERGED into one blob, so neither type was legible per node.
+// v8 splits the two problems:
+// - STONE gets a bigger floor: MM_MIN_STONE_R = 4.5 px half-extent
+//   (a ~9 px square — a rock block, not a speck).
+// - BERRIES keep the 3.0 floor but gain SEPARATION channels so
+//   clustered dots read one by one even where their fills touch:
+//   a dark outer separator ring just outside the light halo, and a
+//   bright centre pip (MM_BERRY_CORE) — overlapping neighbours
+//   still show one pip + one dark outline per bush.
+// Tonal pass only, as always; the plain (LOW) pass is unchanged.
+export const MM_MIN_STONE_R = 4.5;
+export const MM_BERRY_CORE = '#fff5f9';
+export function berryCoreRadius(kind, tonal, r) {
+  return tonal && kind === 1 ? r * 0.38 : 0;
+}
+export function berryOuterRingRadius(kind, tonal, r) {
+  return tonal && kind === 1 ? r + 2 : 0;
+}
 // G6 node-dot v5 (bot-loop #1140): v4's live read scored tree
 // legibility 4/10 — the forest read as a speckled green mass and
 // the individual diamond shape did not survive at native size.
@@ -310,7 +331,9 @@ export function nodeDotRadiusFor(kind, cellSize, scale, tonal) {
   // v6: berries grow x1.3 in the tonal pass (size channel).
   if (tonal && kind === 1) r = r * 1.3;
   // v7: absolute minimum size for stone + berries (tonal only).
-  if (tonal && (kind === 1 || kind === 3)) return Math.max(r, MM_MIN_NODE_R);
+  // v8: stone's floor rises to MM_MIN_STONE_R (see v8 note above).
+  if (tonal && kind === 3) return Math.max(r, MM_MIN_STONE_R);
+  if (tonal && kind === 1) return Math.max(r, MM_MIN_NODE_R);
   return r;
 }
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
@@ -500,6 +523,22 @@ export function renderMinimap(ctx, g, state) {
       ctx.lineWidth = nodeRingWidth(n.kind, state.tonal);
       traceDot();
       ctx.stroke();
+      // v8 berry separation: a dark outer separator ring beyond
+      // the light halo, then a bright centre pip — clustered
+      // berry dots keep one readable centre + outline per bush
+      // even where neighbouring fills touch.
+      const outerR = berryOuterRingRadius(n.kind, state.tonal, nodeR);
+      if (outerR > 0) {
+        ctx.strokeStyle = MM_NODE_RING;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(mx, my, outerR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = MM_BERRY_CORE;
+        ctx.beginPath();
+        ctx.arc(mx, my, berryCoreRadius(n.kind, state.tonal, nodeR), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 

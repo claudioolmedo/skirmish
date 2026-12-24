@@ -27,6 +27,10 @@ import {
   nodeRingColor,
   MM_MIN_NODE_R,
   nodeRingWidth,
+  MM_MIN_STONE_R,
+  MM_BERRY_CORE,
+  berryCoreRadius,
+  berryOuterRingRadius,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -414,7 +418,7 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   const base = nodeDotRadius(4, 0.54, true);
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), Math.max(base * 1.3, MM_MIN_NODE_R)), 'berry dot enlarged x1.3, floored by v7');
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain berry unchanged');
-  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), Math.max(base, MM_MIN_NODE_R)), 'stone square half-extent floored by v7');
+  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), Math.max(base, MM_MIN_STONE_R)), 'stone square half-extent floored by v7, floor raised by v8');
   // Berry ring channel: light halo in tonal, dark hairline elsewhere.
   assert.equal(nodeRingColor(1, true), MM_BERRY_RING);
   assert.equal(nodeRingColor(1, false), MM_NODE_RING);
@@ -432,19 +436,20 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   // Plain: two circle dots (2 fill arcs), no rings.
   assert.equal(off.calls.arc, 2, 'plain pass: two circle dots');
   // Tonal: stone = square paths (fill + ring: 3 lineTo + 1 closePath
-  // per trace); berries = fill arc + ring arc (2 arcs).
-  assert.equal(on.calls.arc, 2, 'tonal arcs: berry fill + berry ring only');
+  // per trace); berries = fill arc + ring arc + v8 outer separator
+  // arc + v8 centre pip arc (4 arcs).
+  assert.equal(on.calls.arc, 4, 'tonal arcs: berry fill + ring + v8 outer ring + v8 core');
   assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'stone square traced twice (fill + ring)');
   assert.equal(on.calls.closePath - off.calls.closePath, 2, 'stone square closed twice (fill + ring)');
-  assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node');
-  assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged (no mass for stone/berry)');
+  assert.equal(on.calls.stroke, off.calls.stroke + 3, 'one ring per live node + v8 berry outer ring');
+  assert.equal(on.calls.fill, off.calls.fill + 1, 'v8 berry centre pip is the only extra fill');
 });
 
 test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal pass only', () => {
   // At the native test scale the v6 radii are below the floor.
   assert.ok(nodeDotRadius(4, 0.54, true) < MM_MIN_NODE_R, 'precondition: tonal base below floor');
   assert.equal(MM_MIN_NODE_R, 3.0, 'floor is 3 px half-extent');
-  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), MM_MIN_NODE_R), 'stone floored at 3 px');
+  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), MM_MIN_STONE_R), 'stone floored at the v8 stone floor');
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), MM_MIN_NODE_R), 'berries floored at 3 px');
   // Above the floor the v6 sizing still rules (no cap, no change).
   assert.ok(near(nodeDotRadiusFor(3, 40, 0.54, true), nodeDotRadius(40, 0.54, true)), 'large stone unchanged');
@@ -476,6 +481,22 @@ test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
   assert.ok(widthsAtStroke.includes(2), 'tonal berry ring drawn at 2 px');
   assert.ok(widthsAtStroke.includes(1), 'tonal stone ring stays 1 px');
+});
+
+test('G6 node dots v8: stone floor 4.5 px; berries get separator ring + centre pip (tonal only)', () => {
+  assert.equal(MM_MIN_STONE_R, 4.5, 'stone floor is 4.5 px half-extent');
+  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), 4.5), 'stone floored at 4.5 px');
+  assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), MM_MIN_NODE_R), 'berries keep the 3 px floor');
+  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain stone unchanged');
+  // Berry separation helpers: tonal berries only.
+  const r = nodeDotRadiusFor(1, 4, 0.54, true);
+  assert.ok(near(berryCoreRadius(1, true, r), r * 0.38), 'berry core is 38% of the dot');
+  assert.equal(berryCoreRadius(1, false, r), 0, 'no core in the plain pass');
+  assert.equal(berryCoreRadius(3, true, r), 0, 'no core for stone');
+  assert.ok(near(berryOuterRingRadius(1, true, r), r + 2), 'outer separator sits 2 px beyond the dot');
+  assert.equal(berryOuterRingRadius(1, false, r), 0, 'no outer ring in the plain pass');
+  assert.equal(berryOuterRingRadius(2, true, r), 0, 'no outer ring for gold');
+  assert.notEqual(MM_BERRY_CORE, MM_BERRY_RING, 'core differs from the halo ring');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
