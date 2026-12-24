@@ -169,6 +169,20 @@ test('v3 surfaces: ice cracks, mangrove roots, shore foam are wired', () => {
   assert.ok(appJs.includes("groundHash(gx, gy, 167 + wphase) > (shoreEdge ? 0.25 : 0.55)"), 'foam concentrated at the shore edge (g2shore)');
 });
 
+test('G1-special softening (run #1132): special surfaces use soft ellipses, not hard fillRect specks', () => {
+  // The grass mottle lesson (g1soft, #1131 live): tiny fillRect
+  // specks read as hard rectangular bands. Ice glint, mangrove
+  // roots/glint, snow drift/glint, sand ripples and wet-sand shore
+  // specks are now halo+core ellipses at the same legibility floor.
+  assert.ok(appJs.includes('ctx.ellipse(qx, qy'), 'ice/snow glint drawn as ellipse');
+  assert.ok(appJs.includes('ctx.ellipse(px, py'), 'mangrove/snow/sand/shore specks drawn as ellipses');
+  assert.ok(!appJs.includes('ctx.fillRect(qx, qy'), 'glints no longer hard rectangles');
+  assert.ok(!appJs.includes('ctx.fillRect(px, py, Math.max(2, hw * 0.11)'), 'mangrove roots no longer hard rectangles');
+  assert.ok(!appJs.includes('ctx.fillRect(px, py, Math.max(2, hw * 0.16)'), 'snow drift no longer a hard rectangle');
+  assert.ok(appJs.includes("ctx.fillStyle = 'rgba(22,48,32,0.14)';"), 'mangrove halo alpha floor present');
+  assert.ok(appJs.includes("ctx.fillStyle = 'rgba(165,185,205,0.10)';"), 'snow drift halo alpha floor present');
+});
+
 test('G3 ambient: chimney wisp and construction dust are wired and gated', () => {
   assert.ok(appJs.includes('G3 ambient life'), 'ambient pass present');
   assert.ok(appJs.includes('Q.groundDetail && b.kind !== 1'), 'ambient pass gated by groundDetail');
