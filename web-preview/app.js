@@ -20989,13 +20989,19 @@ function draw() {
       // tone variation — a fine grain keyed on the cell plus a
       // broad patch term keyed on the 4x4 block, so flat ground
       // gains texture at play zoom and soft tonal patches when
-      // zoomed out. Bounded to ±0.085 of shade(), well under the
-      // relief term's own ±0.30, so terrain-type colours and the
-      // hillshade stay legible. Flows through the same shade()
-      // calls as the relief, so fog dimming (applied later)
-      // treats detail and base identically.
-      const gtone = (groundHash(gx, gy, 5) - 0.5) * 0.11
-        + (groundHash(gx >> 2, gy >> 2, 9) - 0.5) * 0.06;
+      // zoomed out. Flows through the same shade() calls as the
+      // relief, so fog dimming (applied later) treats detail and
+      // base identically.
+      // G1 texture widening (bot-loop run #1130): the original
+      // ±0.085 bound read as a flat two-tone checker in every live
+      // session #1126–#1129 — the grain was smaller than the
+      // checker's own step, so the checker stayed the dominant
+      // signal. The bound is now ±0.15 (fine ±0.10 + patch ±0.05),
+      // still under the relief term's ±0.30, so terrain-type
+      // colours and the hillshade stay legible while the per-cell
+      // grain finally out-reads the checker alternation.
+      const gtone = (groundHash(gx, gy, 5) - 0.5) * 0.20
+        + (groundHash(gx >> 2, gy >> 2, 9) - 0.5) * 0.10;
       if (hgt > 0) {
         // The step: the level below shows as two faces. The SE
         // face (screen lower-right) sits opposite the light and
@@ -21154,6 +21160,20 @@ function draw() {
             ctx.fillRect(px, py, Math.max(1.5, hw * 0.09), Math.max(1, hh * 0.08));
           }
           continue;
+        }
+        // G1 intra-cell mottle (run #1130): three soft patches
+        // inside the diamond — dark worn earth and pale dry grass
+        // alternating by hash — so the tile interior itself is
+        // textured, not just its average tone. Hash-placed, so
+        // they never shimmer; same Q.groundDetail gate as the
+        // whole speckle pass (LOW sheds them).
+        for (let s = 0; s < 3; s++) {
+          const mx = cx + (groundHash(gx, gy, 223 + s * 7) - 0.5) * hw * 1.05;
+          const my = cy + (groundHash(gx, gy, 229 + s * 7) - 0.5) * hh * 1.05;
+          ctx.fillStyle = s % 2 === 0
+            ? (tag === 0 ? 'rgba(22,48,18,0.16)' : 'rgba(70,52,26,0.14)')
+            : (tag === 0 ? 'rgba(208,234,164,0.13)' : 'rgba(238,222,168,0.13)');
+          ctx.fillRect(mx, my, Math.max(2, hw * 0.20), Math.max(1.5, hh * 0.16));
         }
         const tuft = tag === 0 ? 'rgba(24,52,20,0.28)' : 'rgba(62,44,24,0.25)';
         const speck = tag === 0 ? 'rgba(214,236,170,0.20)' : 'rgba(240,220,170,0.20)';

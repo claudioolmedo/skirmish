@@ -80,14 +80,34 @@ test('neighbouring cells are decorrelated (grain, not stripes)', () => {
   assert.ok(close / pairs < 0.15, `adjacent-close share ${close / pairs}`);
 });
 
-test('the tone term folded into shade() is bounded by ±0.085', () => {
+test('the tone term folded into shade() is bounded by ±0.15 (g1texture, run #1130)', () => {
   for (let gy = 0; gy < 200; gy++) {
     for (let gx = 0; gx < 200; gx++) {
-      const gtone = (groundHash(gx, gy, 5) - 0.5) * 0.11
-        + (groundHash(gx >> 2, gy >> 2, 9) - 0.5) * 0.06;
-      assert.ok(Math.abs(gtone) <= 0.085 + 1e-9, `gtone ${gtone}`);
+      const gtone = (groundHash(gx, gy, 5) - 0.5) * 0.20
+        + (groundHash(gx >> 2, gy >> 2, 9) - 0.5) * 0.10;
+      assert.ok(Math.abs(gtone) <= 0.15 + 1e-9, `gtone ${gtone}`);
     }
   }
+  // The widened grain must actually out-read the old ±0.085 band
+  // on a real share of cells, or the checker stays dominant.
+  let strong = 0;
+  let total = 0;
+  for (let gy = 0; gy < 200; gy++) {
+    for (let gx = 0; gx < 200; gx++) {
+      const gtone = (groundHash(gx, gy, 5) - 0.5) * 0.20
+        + (groundHash(gx >> 2, gy >> 2, 9) - 0.5) * 0.10;
+      if (Math.abs(gtone) > 0.085) strong++;
+      total++;
+    }
+  }
+  assert.ok(strong / total > 0.15, `strong-grain share ${strong / total}`);
+});
+
+test('G1 intra-cell mottle is wired in the speckle pass (run #1130)', () => {
+  assert.ok(appJs.includes('groundHash(gx, gy, 223 + s * 7)'), 'mottle x hash-placed');
+  assert.ok(appJs.includes('groundHash(gx, gy, 229 + s * 7)'), 'mottle y hash-placed');
+  assert.ok(appJs.includes('rgba(22,48,18,0.16)'), 'dark worn-earth mottle on grass');
+  assert.ok(appJs.includes('rgba(208,234,164,0.13)'), 'pale dry-grass mottle on grass');
 });
 
 test('app.js wires the tone term and the gated speckle pass', () => {
