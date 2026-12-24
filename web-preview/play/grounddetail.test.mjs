@@ -106,8 +106,9 @@ test('the tone term folded into shade() is bounded by ±0.15 (g1texture, run #11
 test('G1 intra-cell mottle is wired in the speckle pass (run #1130)', () => {
   assert.ok(appJs.includes('groundHash(gx, gy, 223 + s * 7)'), 'mottle x hash-placed');
   assert.ok(appJs.includes('groundHash(gx, gy, 229 + s * 7)'), 'mottle y hash-placed');
-  assert.ok(appJs.includes('rgba(22,48,18,0.16)'), 'dark worn-earth mottle on grass');
-  assert.ok(appJs.includes('rgba(208,234,164,0.13)'), 'pale dry-grass mottle on grass');
+  assert.ok(appJs.includes('rgba(22,48,18,0.28)'), 'dark worn-earth mottle on grass (legibility floor, run #1130)');
+  assert.ok(appJs.includes('rgba(208,234,164,0.22)'), 'pale dry-grass mottle on grass (legibility floor, run #1130)');
+  assert.ok(appJs.includes('hw * 0.34'), 'mottle patch width floor hw*0.34');
 });
 
 test('app.js wires the tone term and the gated speckle pass', () => {

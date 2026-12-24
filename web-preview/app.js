@@ -21167,13 +21167,18 @@ function draw() {
         // textured, not just its average tone. Hash-placed, so
         // they never shimmer; same Q.groundDetail gate as the
         // whole speckle pass (LOW sheds them).
+        // Legibility floor (run #1130 live proof): the first cut
+        // (hw*0.20 patches at alpha 0.16/0.13) was NOT visible on
+        // the confirmed-served build — delta ~10/channel reads as
+        // nothing at play zoom. Patches are now hw*0.34 wide at
+        // alpha 0.28/0.22, the same lesson as the G3 wisp floors.
         for (let s = 0; s < 3; s++) {
           const mx = cx + (groundHash(gx, gy, 223 + s * 7) - 0.5) * hw * 1.05;
           const my = cy + (groundHash(gx, gy, 229 + s * 7) - 0.5) * hh * 1.05;
           ctx.fillStyle = s % 2 === 0
-            ? (tag === 0 ? 'rgba(22,48,18,0.16)' : 'rgba(70,52,26,0.14)')
-            : (tag === 0 ? 'rgba(208,234,164,0.13)' : 'rgba(238,222,168,0.13)');
-          ctx.fillRect(mx, my, Math.max(2, hw * 0.20), Math.max(1.5, hh * 0.16));
+            ? (tag === 0 ? 'rgba(22,48,18,0.28)' : 'rgba(70,52,26,0.24)')
+            : (tag === 0 ? 'rgba(208,234,164,0.22)' : 'rgba(238,222,168,0.20)');
+          ctx.fillRect(mx, my, Math.max(2, hw * 0.34), Math.max(1.5, hh * 0.30));
         }
         const tuft = tag === 0 ? 'rgba(24,52,20,0.28)' : 'rgba(62,44,24,0.25)';
         const speck = tag === 0 ? 'rgba(214,236,170,0.20)' : 'rgba(240,220,170,0.20)';
