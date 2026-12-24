@@ -21172,13 +21172,28 @@ function draw() {
         // the confirmed-served build — delta ~10/channel reads as
         // nothing at play zoom. Patches are now hw*0.34 wide at
         // alpha 0.28/0.22, the same lesson as the G3 wisp floors.
+        // Softening (run #1131): the #1130 rectangles read live as
+        // hard-edged bands, not organic mottle. Each patch is now
+        // two stacked ellipses — a wide low-alpha halo (hw*0.30
+        // radius) under the full-alpha core (hw*0.19 radius) —
+        // hash-rotated, so edges feather while the core keeps the
+        // #1130 legibility floor.
         for (let s = 0; s < 3; s++) {
           const mx = cx + (groundHash(gx, gy, 223 + s * 7) - 0.5) * hw * 1.05;
           const my = cy + (groundHash(gx, gy, 229 + s * 7) - 0.5) * hh * 1.05;
+          const rot = (groundHash(gx, gy, 241 + s * 7) - 0.5) * 0.9;
+          ctx.fillStyle = s % 2 === 0
+            ? (tag === 0 ? 'rgba(22,48,18,0.12)' : 'rgba(70,52,26,0.10)')
+            : (tag === 0 ? 'rgba(208,234,164,0.10)' : 'rgba(238,222,168,0.09)');
+          ctx.beginPath();
+          ctx.ellipse(mx, my, Math.max(2, hw * 0.30), Math.max(1.5, hh * 0.27), rot, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = s % 2 === 0
             ? (tag === 0 ? 'rgba(22,48,18,0.28)' : 'rgba(70,52,26,0.24)')
             : (tag === 0 ? 'rgba(208,234,164,0.22)' : 'rgba(238,222,168,0.20)');
-          ctx.fillRect(mx, my, Math.max(2, hw * 0.34), Math.max(1.5, hh * 0.30));
+          ctx.beginPath();
+          ctx.ellipse(mx, my, Math.max(1.5, hw * 0.19), Math.max(1, hh * 0.17), rot, 0, Math.PI * 2);
+          ctx.fill();
         }
         const tuft = tag === 0 ? 'rgba(24,52,20,0.28)' : 'rgba(62,44,24,0.25)';
         const speck = tag === 0 ? 'rgba(214,236,170,0.20)' : 'rgba(240,220,170,0.20)';
