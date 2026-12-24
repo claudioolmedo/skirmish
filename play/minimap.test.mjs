@@ -15,6 +15,8 @@ import {
   renderMinimap,
   NODE_COLORS,
   ALERT_COLOR,
+  MM_NODE_RING,
+  nodeDotRadius,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -284,6 +286,30 @@ test('G6: minimap canvas backing store is supersampled 2x', () => {
   assert.ok(m, 'minimap canvas tag found');
   assert.ok(Number(m[1]) >= 440 && Number(m[2]) >= 248,
     `backing store ${m[1]}x${m[2]} must be >= 440x248 (2x of the CSS box)`);
+});
+
+test('G6 node dots: tonal pass enlarges dots x1.35 and rings each live node; plain pass unchanged', () => {
+  const plain = nodeDotRadius(4, 0.54, false);
+  const toned = nodeDotRadius(4, 0.54, true);
+  assert.ok(near(toned, plain * 1.35), `tonal radius ${toned} vs plain ${plain}`);
+  assert.ok(plain >= 1.1, 'plain radius keeps the visibility floor');
+  assert.equal(MM_NODE_RING, 'rgba(5, 7, 10, 0.85)');
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [
+    { x: 0, y: 0, kind: 2, amount: 800 }, // gold, live
+    { x: 5, y: 5, kind: 3, amount: 250 }, // stone, live
+    { x: -8, y: 3, kind: 0, amount: 0 }, // depleted: skipped, no ring
+  ];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  // Tonal adds exactly one ring stroke + one extra arc per LIVE node,
+  // and changes nothing else in the draw census.
+  assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node');
+  assert.equal(on.calls.arc, off.calls.arc + 2, 'ring re-arcs each live node');
+  assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged');
+  assert.equal(on.calls.fillRect, off.calls.fillRect, 'fillRects unchanged');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {

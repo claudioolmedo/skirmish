@@ -205,6 +205,22 @@ export function mmToneColor(hex, gx, gy) {
   mmToneCache.set(key, out);
   return out;
 }
+// G6 node-dot legibility (bot-loop #1137): at native minimap size a
+// flat ~1.1 px dot in the node palette washes into the terrain —
+// stone grey (#a8adb5) over grey-green land and tree green (#2e7d32)
+// over land green were repeatedly read live as indistinguishable
+// (#1136: "pontos de recursos difíceis de rotular; pedra cinzenta
+// não se destacou"). When the caller passes `tonal` (the same
+// Q.groundDetail flag as the terrain mosaic — LOW sheds it), each
+// live node dot is drawn larger (x1.35) with a thin dark ring in the
+// shroud hue family, so the dot separates from ANY terrain colour
+// behind it while the palette itself is unchanged. Without `tonal`
+// the node pass is byte-identical to before.
+export const MM_NODE_RING = 'rgba(5, 7, 10, 0.85)';
+export function nodeDotRadius(cellSize, scale, tonal) {
+  const base = Math.max(1.1, cellSize * scale * 0.32);
+  return tonal ? base * 1.35 : base;
+}
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
 export const VIEWPORT_COLOR = 'rgba(255, 255, 255, 0.9)';
 export const SELECTED_COLOR = '#ffcf4d'; // matches the main view's selection gold
@@ -345,7 +361,7 @@ export function renderMinimap(ctx, g, state) {
   }
 
   // Resource nodes as colored dots.
-  const nodeR = Math.max(1.1, cellSize * g.scale * 0.32);
+  const nodeR = nodeDotRadius(cellSize, g.scale, state.tonal);
   for (const n of state.nodes || []) {
     if (n.amount <= 0) continue;
     const [mx, my] = worldToMinimap(g, n.x, n.y);
@@ -353,6 +369,15 @@ export function renderMinimap(ctx, g, state) {
     ctx.beginPath();
     ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
     ctx.fill();
+    // G6 legibility ring (see MM_NODE_RING): only in the tonal
+    // (groundDetail) pass, so LOW keeps the plain dots exactly.
+    if (state.tonal) {
+      ctx.strokeStyle = MM_NODE_RING;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   // Buildings as footprint diamonds — `size` carries each kind's
