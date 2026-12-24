@@ -25,6 +25,8 @@ import {
   forestMassRadius,
   MM_BERRY_RING,
   nodeRingColor,
+  MM_MIN_NODE_R,
+  nodeRingWidth,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -407,11 +409,12 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   assert.equal(nodeDotShape(3, true), 'square');
   assert.equal(nodeDotShape(3, false), 'circle');
   assert.equal(nodeDotShape(1, true), 'circle', 'berries stay round');
-  // Berry size channel: x1.3 the tonal round-dot radius; plain unchanged.
+  // Berry size channel: x1.3 the tonal round-dot radius (v7 then
+  // floors it at MM_MIN_NODE_R — see the v7 test below); plain unchanged.
   const base = nodeDotRadius(4, 0.54, true);
-  assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), base * 1.3), 'berry dot enlarged x1.3');
+  assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), Math.max(base * 1.3, MM_MIN_NODE_R)), 'berry dot enlarged x1.3, floored by v7');
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain berry unchanged');
-  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), base), 'stone square half-extent = round radius');
+  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), Math.max(base, MM_MIN_NODE_R)), 'stone square half-extent floored by v7');
   // Berry ring channel: light halo in tonal, dark hairline elsewhere.
   assert.equal(nodeRingColor(1, true), MM_BERRY_RING);
   assert.equal(nodeRingColor(1, false), MM_NODE_RING);
@@ -435,6 +438,44 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   assert.equal(on.calls.closePath - off.calls.closePath, 2, 'stone square closed twice (fill + ring)');
   assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node');
   assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged (no mass for stone/berry)');
+});
+
+test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal pass only', () => {
+  // At the native test scale the v6 radii are below the floor.
+  assert.ok(nodeDotRadius(4, 0.54, true) < MM_MIN_NODE_R, 'precondition: tonal base below floor');
+  assert.equal(MM_MIN_NODE_R, 3.0, 'floor is 3 px half-extent');
+  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), MM_MIN_NODE_R), 'stone floored at 3 px');
+  assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), MM_MIN_NODE_R), 'berries floored at 3 px');
+  // Above the floor the v6 sizing still rules (no cap, no change).
+  assert.ok(near(nodeDotRadiusFor(3, 40, 0.54, true), nodeDotRadius(40, 0.54, true)), 'large stone unchanged');
+  assert.ok(near(nodeDotRadiusFor(1, 40, 0.54, true), nodeDotRadius(40, 0.54, true) * 1.3), 'large berries keep x1.3');
+  // Other kinds untouched by the floor; plain pass untouched for all.
+  assert.ok(near(nodeDotRadiusFor(2, 4, 0.54, true), nodeDotRadius(4, 0.54, true)), 'gold not floored');
+  assert.ok(near(nodeDotRadiusFor(0, 4, 0.54, true), nodeDotRadius(4, 0.54, true) * 1.25), 'tree diamond not floored');
+  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain stone unchanged');
+  assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain berries unchanged');
+  // Berry ring width: 2 px in tonal, 1 px everywhere else.
+  assert.equal(nodeRingWidth(1, true), 2);
+  assert.equal(nodeRingWidth(1, false), 1);
+  assert.equal(nodeRingWidth(3, true), 1);
+  assert.equal(nodeRingWidth(2, true), 1);
+  // Render-level: with berries last, the stub ctx ends at lineWidth 2
+  // in the tonal pass and stays 1 in the plain pass (no rings drawn).
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [
+    { x: 0, y: 0, kind: 3, amount: 250 },
+    { x: 5, y: 5, kind: 1, amount: 125 },
+  ];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  assert.equal(off.lineWidth, 1, 'plain pass never widens a ring');
+  const on = makeStubCtx();
+  const widthsAtStroke = [];
+  const origStroke = on.stroke;
+  on.stroke = () => { widthsAtStroke.push(on.lineWidth); origStroke(); };
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  assert.ok(widthsAtStroke.includes(2), 'tonal berry ring drawn at 2 px');
+  assert.ok(widthsAtStroke.includes(1), 'tonal stone ring stays 1 px');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
