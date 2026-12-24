@@ -21108,23 +21108,34 @@ function draw() {
           }
           const qx = cx + (groundHash(gx, gy, 137) - 0.5) * hw * 1.2;
           const qy = cy + (groundHash(gx, gy, 139) - 0.5) * hh * 1.2;
+          // G1-special softening (run #1132): the glint was a tiny
+          // hard fillRect — the same rectangular read g1soft fixed
+          // on grass. Now a soft ellipse (halo + core), legible at
+          // play zoom without a hard edge.
+          ctx.fillStyle = 'rgba(255,255,255,0.22)';
+          ctx.beginPath(); ctx.ellipse(qx, qy, Math.max(2, hw * 0.16), Math.max(1.5, hh * 0.14), 0, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = 'rgba(255,255,255,0.50)';
-          ctx.fillRect(qx, qy, Math.max(1.5, hw * 0.07), Math.max(1, hh * 0.07));
+          ctx.beginPath(); ctx.ellipse(qx, qy, Math.max(1.5, hw * 0.09), Math.max(1, hh * 0.08), 0, 0, Math.PI * 2); ctx.fill();
           continue;
         }
         if (tag === 9) {
           // Mangrove shallows (G1): dark root specks + light leaf
           // glints over the green water, so the swamp reads dense.
-          ctx.fillStyle = 'rgba(22,48,32,0.30)';
+          // G1-special softening (run #1132): root specks and the
+          // leaf glint become soft ellipses (halo + core) at the
+          // g1soft legibility floor, not tiny hard rectangles.
           for (let s = 0; s < 3; s++) {
             const px = cx + (groundHash(gx, gy, 149 + s * 7) - 0.5) * hw * 1.2;
             const py = cy + (groundHash(gx, gy, 151 + s * 7) - 0.5) * hh * 1.2;
-            ctx.fillRect(px, py, Math.max(2, hw * 0.11), Math.max(1, hh * 0.08));
+            ctx.fillStyle = 'rgba(22,48,32,0.14)';
+            ctx.beginPath(); ctx.ellipse(px, py, Math.max(2, hw * 0.17), Math.max(1.5, hh * 0.15), 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(22,48,32,0.30)';
+            ctx.beginPath(); ctx.ellipse(px, py, Math.max(1.5, hw * 0.10), Math.max(1, hh * 0.09), 0, 0, Math.PI * 2); ctx.fill();
           }
-          ctx.fillStyle = 'rgba(196,232,178,0.28)';
           const px = cx + (groundHash(gx, gy, 157) - 0.5) * hw * 1.1;
           const py = cy + (groundHash(gx, gy, 163) - 0.5) * hh * 1.1;
-          ctx.fillRect(px, py, Math.max(1.5, hw * 0.08), Math.max(1, hh * 0.08));
+          ctx.fillStyle = 'rgba(196,232,178,0.28)';
+          ctx.beginPath(); ctx.ellipse(px, py, Math.max(1.5, hw * 0.09), Math.max(1, hh * 0.08), 0, 0, Math.PI * 2); ctx.fill();
           continue;
         }
         if (tag === 5) {
@@ -21132,32 +21143,42 @@ function draw() {
           // white glint per cell.
           const px = cx + (groundHash(gx, gy, 91) - 0.5) * hw * 1.1;
           const py = cy + (groundHash(gx, gy, 97) - 0.5) * hh * 1.1;
+          // G1-special softening (run #1132): drift and glint as
+          // soft ellipses (halo + core), not hard rectangles.
+          ctx.fillStyle = 'rgba(165,185,205,0.10)';
+          ctx.beginPath(); ctx.ellipse(px, py, Math.max(2.5, hw * 0.26), Math.max(1.5, hh * 0.22), 0, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = 'rgba(165,185,205,0.20)';
-          ctx.fillRect(px, py, Math.max(2, hw * 0.16), Math.max(1, hh * 0.12));
+          ctx.beginPath(); ctx.ellipse(px, py, Math.max(2, hw * 0.16), Math.max(1, hh * 0.13), 0, 0, Math.PI * 2); ctx.fill();
           const qx = cx + (groundHash(gx, gy, 101) - 0.5) * hw * 1.2;
           const qy = cy + (groundHash(gx, gy, 103) - 0.5) * hh * 1.2;
           ctx.fillStyle = 'rgba(255,255,255,0.40)';
-          ctx.fillRect(qx, qy, Math.max(1.5, hw * 0.08), Math.max(1, hh * 0.08));
+          ctx.beginPath(); ctx.ellipse(qx, qy, Math.max(1.5, hw * 0.09), Math.max(1, hh * 0.08), 0, 0, Math.PI * 2); ctx.fill();
           continue;
         }
         if (tag === 4 || tag === 8) {
           // Sand / beach: wind-ripple dots, darker than the base.
-          ctx.fillStyle = 'rgba(122,96,50,0.20)';
+          // G1-special softening (run #1132): ripple dots as soft
+          // ellipses (halo + core), not hard rectangles.
           for (let s = 0; s < 2; s++) {
             const px = cx + (groundHash(gx, gy, 107 + s * 7) - 0.5) * hw * 1.2;
             const py = cy + (groundHash(gx, gy, 109 + s * 7) - 0.5) * hh * 1.2;
-            ctx.fillRect(px, py, Math.max(2, hw * 0.13), Math.max(1, hh * 0.07));
+            ctx.fillStyle = 'rgba(122,96,50,0.10)';
+            ctx.beginPath(); ctx.ellipse(px, py, Math.max(2, hw * 0.20), Math.max(1.5, hh * 0.16), 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(122,96,50,0.20)';
+            ctx.beginPath(); ctx.ellipse(px, py, Math.max(1.5, hw * 0.12), Math.max(1, hh * 0.09), 0, 0, Math.PI * 2); ctx.fill();
           }
           continue;
         }
         if (isShore && tag !== 3) {
           // Shoreline: wet-sand specks instead of grass, so the
           // water's edge reads as a beach rim, not a hard line.
-          ctx.fillStyle = 'rgba(96,74,40,0.22)';
+          // G1-special softening (run #1132): wet-sand specks as
+          // soft ellipses, not hard rectangles.
           for (let s = 0; s < 2; s++) {
             const px = cx + (groundHash(gx, gy, 81 + s * 7) - 0.5) * hw * 1.2;
             const py = cy + (groundHash(gx, gy, 87 + s * 7) - 0.5) * hh * 1.2;
-            ctx.fillRect(px, py, Math.max(1.5, hw * 0.09), Math.max(1, hh * 0.08));
+            ctx.fillStyle = 'rgba(96,74,40,0.22)';
+            ctx.beginPath(); ctx.ellipse(px, py, Math.max(1.5, hw * 0.10), Math.max(1, hh * 0.09), 0, 0, Math.PI * 2); ctx.fill();
           }
           continue;
         }
