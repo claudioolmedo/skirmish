@@ -108,7 +108,17 @@ test('G1 intra-cell mottle is wired in the speckle pass (run #1130)', () => {
   assert.ok(appJs.includes('groundHash(gx, gy, 229 + s * 7)'), 'mottle y hash-placed');
   assert.ok(appJs.includes('rgba(22,48,18,0.28)'), 'dark worn-earth mottle on grass (legibility floor, run #1130)');
   assert.ok(appJs.includes('rgba(208,234,164,0.22)'), 'pale dry-grass mottle on grass (legibility floor, run #1130)');
-  assert.ok(appJs.includes('hw * 0.34'), 'mottle patch width floor hw*0.34');
+  assert.ok(appJs.includes('hw*0.34'), 'mottle legibility floor documented (hw*0.34 core width, run #1130)');
+});
+
+test('G1 mottle softening: two-layer hash-rotated ellipses, no fillRect (run #1131)', () => {
+  assert.ok(appJs.includes('groundHash(gx, gy, 241 + s * 7)'), 'mottle rotation hash-placed');
+  assert.ok(appJs.includes('hw * 0.30'), 'mottle halo radius hw*0.30');
+  assert.ok(appJs.includes('hw * 0.19'), 'mottle core radius hw*0.19');
+  assert.ok(appJs.includes('rgba(22,48,18,0.12)'), 'dark halo at low alpha');
+  assert.ok(appJs.includes('rgba(208,234,164,0.10)'), 'pale halo at low alpha');
+  assert.ok(appJs.includes('ctx.ellipse(mx, my'), 'mottle drawn as ellipses');
+  assert.ok(!appJs.includes('ctx.fillRect(mx, my'), 'mottle no longer a hard rectangle');
 });
 
 test('app.js wires the tone term and the gated speckle pass', () => {
