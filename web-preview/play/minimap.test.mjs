@@ -209,6 +209,83 @@ test('fog base: shallows (terrain 2, Water W1) render as lighter water', () => {
   assert.equal(fills[6 * GW + 6].fill, '#5384a5', 'explored shallows = dim light water');
 });
 
+// --- G6: tonal mosaic + supersampled backing store ------------------
+// The tonal pass (mmToneColor, run #1129) was code-correct but read
+// as flat green live for 20 straight runs: at the old 220x124
+// backing store a terrain cell is ~1 device px and the 4x4 tonal
+// patches average out. These pins hold both legs of the fix:
+// (1) tonal rendering actually varies land colours, patch-coherently
+//     and deterministically, and never tones the shroud;
+// (2) the shipped canvas backing store is supersampled 2x so the
+//     mosaic reaches the eye.
+import { mmToneColor, MM_TONE_FACTORS } from './minimap.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+test('G6 tonal: land colours vary by patch, deterministically', () => {
+  const seen = new Set();
+  for (let gy = 0; gy < 40; gy++) {
+    for (let gx = 0; gx < 40; gx++) {
+      const c = mmToneColor('#466b34', gx, gy);
+      assert.equal(c, mmToneColor('#466b34', gx, gy), 'deterministic');
+      seen.add(c);
+    }
+  }
+  assert.ok(seen.size >= 3, `tonal mosaic needs >=3 shades, got ${seen.size}`);
+  // Patch coherence: inside one 4x4 block, at most 3 distinct shades
+  // (the patch factor, plus the fine-grain extreme nudges either way).
+  for (let by = 0; by < 10; by++) {
+    for (let bx = 0; bx < 10; bx++) {
+      const block = new Set();
+      for (let gy = by * 4; gy < by * 4 + 4; gy++) {
+        for (let gx = bx * 4; gx < bx * 4 + 4; gx++) block.add(mmToneColor('#466b34', gx, gy));
+      }
+      assert.ok(block.size <= 3, `block ${bx},${by} has ${block.size} shades`);
+    }
+  }
+  // Factors are bounded and centred: mean exactly 1.00.
+  const mean = MM_TONE_FACTORS.reduce((a, b) => a + b, 0) / MM_TONE_FACTORS.length;
+  assert.ok(Math.abs(mean - 1) < 1e-9, `factor mean ${mean}`);
+  assert.ok(Math.min(...MM_TONE_FACTORS) >= 0.8 && Math.max(...MM_TONE_FACTORS) <= 1.2);
+});
+
+test('G6 tonal: renderMinimap tones land but never the shroud', () => {
+  const fills = [];
+  const ctx = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1,
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+    fill() {}, stroke() {}, clip() {}, save() {}, restore() {},
+    arc() {}, strokeRect() {}, setTransform() {},
+    fillRect(x, y, w, h) { fills.push({ x, y, fill: this.fillStyle }); },
+  };
+  const g = createMinimap({ worldHalf: 240, width: 440, height: 248, pad: 2 });
+  const GW = 120, GH = 120;
+  const terrain = new Uint8Array(GW * GH);
+  const heights = new Uint8Array(GW * GH);
+  const fog = new Uint8Array(GW * GH);
+  for (let i = 0; i < GW * GH; i++) fog[i] = 2; // all visible land
+  fog[0] = 0; // one shroud cell
+  renderMinimap(ctx, g, {
+    gridW: GW, gridH: GH, cellSize: 4,
+    obstacles: new Uint8Array(GW * GH),
+    terrain, heights, fog, tonal: true,
+    nodes: [], buildings: [], entities: [], cam: null,
+  });
+  assert.equal(fills[0].fill, '#05070a', 'shroud never toned');
+  const land = new Set(fills.slice(1).map((f) => f.fill));
+  assert.ok(land.size >= 3, `visible land must mosaic, got ${land.size} shades`);
+});
+
+test('G6: minimap canvas backing store is supersampled 2x', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const html = readFileSync(join(here, 'index.html'), 'utf8');
+  const m = html.match(/<canvas id="minimap" width="(\d+)" height="(\d+)"/);
+  assert.ok(m, 'minimap canvas tag found');
+  assert.ok(Number(m[1]) >= 440 && Number(m[2]) >= 248,
+    `backing store ${m[1]}x${m[2]} must be >= 440x248 (2x of the CSS box)`);
+});
+
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
   const g = createMinimap({ worldHalf: H, ...MM });
   const base = makeStubCtx();

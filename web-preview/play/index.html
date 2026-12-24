@@ -364,7 +364,16 @@
 
   <!-- bottom-right: minimap (rendered by minimap.js) -->
   <section class="ui-minimap-wrap" id="minimap-wrap" aria-label="Minimap">
-    <canvas id="minimap" width="220" height="124"></canvas>
+    <!-- G6 (bot-loop, 2026-12-24): backing store supersampled 2x
+         (440x248 for the ~220x124 CSS box). At 1x a terrain cell
+         covered ~1 device px, so the per-cell tonal mosaic
+         (minimap.js mmToneColor) averaged into flat green in every
+         live read (#1115-#1135); at 2x a cell is ~2 px and a 4x4
+         tonal patch ~8-9 px, so the mosaic survives to the eye.
+         minimap.js derives all geometry from the canvas attribute
+         size and click handlers convert via the bounding rect, so
+         the supersample changes no behaviour — presentation only. -->
+    <canvas id="minimap" width="440" height="248"></canvas>
     <!-- Teams T3b (INF-04, Signal Allies): the flare button sits
          beside the minimap, DE's placement. It arms a one-shot
          click (minimap or world); the flare itself travels as a
