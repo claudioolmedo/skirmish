@@ -288,10 +288,10 @@ test('G6: minimap canvas backing store is supersampled 2x', () => {
     `backing store ${m[1]}x${m[2]} must be >= 440x248 (2x of the CSS box)`);
 });
 
-test('G6 node dots: tonal pass enlarges dots x1.35 and rings each live node; plain pass unchanged', () => {
+test('G6 node dots: tonal pass enlarges dots x1.7 and rings each live node; plain pass unchanged', () => {
   const plain = nodeDotRadius(4, 0.54, false);
   const toned = nodeDotRadius(4, 0.54, true);
-  assert.ok(near(toned, plain * 1.35), `tonal radius ${toned} vs plain ${plain}`);
+  assert.ok(near(toned, plain * 1.7), `tonal radius ${toned} vs plain ${plain}`);
   assert.ok(plain >= 1.1, 'plain radius keeps the visibility floor');
   assert.equal(MM_NODE_RING, 'rgba(5, 7, 10, 0.85)');
   const g = createMinimap({ worldHalf: H, ...MM });
