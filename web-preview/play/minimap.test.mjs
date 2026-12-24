@@ -19,6 +19,8 @@ import {
   NODE_COLORS_TONAL,
   nodeDotColor,
   nodeDotRadius,
+  nodeDotRadiusFor,
+  nodeDotShape,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -322,6 +324,37 @@ test('G6 node dots: tonal pass enlarges dots x1.7 and rings each live node; plai
   assert.equal(on.calls.arc, off.calls.arc + 2, 'ring re-arcs each live node');
   assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged');
   assert.equal(on.calls.fillRect, off.calls.fillRect, 'fillRects unchanged');
+});
+
+test('G6 node dots v4: trees draw as diamonds in the tonal pass only; other kinds keep circles', () => {
+  // Shape channel: only kind 0 (tree) and only when tonal.
+  assert.equal(nodeDotShape(0, true), 'diamond');
+  assert.equal(nodeDotShape(0, false), 'circle');
+  for (let k = 1; k < NODE_COLORS.length; k++) {
+    assert.equal(nodeDotShape(k, true), 'circle', `kind ${k} stays circular`);
+  }
+  // Diamond radius is x1.25 the tonal round-dot radius; circles unchanged.
+  const base = nodeDotRadius(4, 0.54, true);
+  assert.ok(near(nodeDotRadiusFor(0, 4, 0.54, true), base * 1.25), 'tree diamond enlarged');
+  assert.ok(near(nodeDotRadiusFor(2, 4, 0.54, true), base), 'gold radius unchanged');
+  assert.ok(near(nodeDotRadiusFor(0, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain tree unchanged');
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [
+    { x: 0, y: 0, kind: 0, amount: 100 }, // tree, live
+    { x: 5, y: 5, kind: 2, amount: 800 }, // gold, live
+  ];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  // Plain: both nodes are arcs (fill arc + no ring arcs off).
+  assert.equal(off.calls.arc, 2, 'plain pass: two circle dots');
+  // Tonal: gold = fill arc + ring arc (2 arcs); tree = diamond paths
+  // (fill + ring), i.e. 4 lineTo per trace x2 traces, no tree arc.
+  assert.equal(on.calls.arc, 2, 'tonal pass: only the gold dot arcs (fill + ring)');
+  assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'tree diamond traced twice (fill + ring): 3 lineTo per trace');
+  assert.equal(on.calls.closePath - off.calls.closePath, 2, 'tree diamond closed twice (fill + ring)');
+  assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
