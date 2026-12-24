@@ -21,6 +21,8 @@ import {
   nodeDotRadius,
   nodeDotRadiusFor,
   nodeDotShape,
+  MM_FOREST_MASS,
+  forestMassRadius,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -351,10 +353,48 @@ test('G6 node dots v4: trees draw as diamonds in the tonal pass only; other kind
   assert.equal(off.calls.arc, 2, 'plain pass: two circle dots');
   // Tonal: gold = fill arc + ring arc (2 arcs); tree = diamond paths
   // (fill + ring), i.e. 4 lineTo per trace x2 traces, no tree arc.
-  assert.equal(on.calls.arc, 2, 'tonal pass: only the gold dot arcs (fill + ring)');
+  assert.equal(on.calls.arc, 3, 'tonal pass: gold dot arcs (fill + ring) + tree forest-mass arc (v5)');
   assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'tree diamond traced twice (fill + ring): 3 lineTo per trace');
   assert.equal(on.calls.closePath - off.calls.closePath, 2, 'tree diamond closed twice (fill + ring)');
-  assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged');
+  // v5 (#1140): the tonal pass adds exactly one forest-mass fill
+  // for the live tree node (see the v5 test below).
+  assert.equal(on.calls.fill, off.calls.fill + 1, 'one forest-mass fill added (v5)');
+});
+
+test('G6 node dots v5: forest mass underlay for trees in the tonal pass only', () => {
+  // Mass channel: only kind 0 (tree) and only when tonal.
+  assert.equal(forestMassRadius(0, 4, 0.54, false), 0, 'plain pass: no mass');
+  for (let k = 1; k < NODE_COLORS.length; k++) {
+    assert.equal(forestMassRadius(k, 4, 0.54, true), 0, `kind ${k} gets no mass`);
+  }
+  const treeR = nodeDotRadiusFor(0, 4, 0.54, true);
+  assert.ok(near(forestMassRadius(0, 4, 0.54, true), treeR * 2.1), 'mass radius x2.1 the tree diamond');
+  // The mass colour must be darker than every land colour it can
+  // sit on (dark-on-light is the channel): check luminance against
+  // the darkest FULL and DIM land entries.
+  const lum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  };
+  assert.ok(lum(MM_FOREST_MASS) < lum('#3b5c30'), 'mass darker than darkest DIM land');
+  assert.ok(lum(MM_FOREST_MASS) < lum('#4d783c'), 'mass darker than darkest FULL land');
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [
+    { x: 0, y: 0, kind: 0, amount: 100 }, // tree, live
+    { x: 5, y: 5, kind: 0, amount: 0 }, // tree, depleted: no mass
+    { x: -5, y: -5, kind: 2, amount: 800 }, // gold: no mass
+  ];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  // Tonal adds exactly one mass arc + one mass fill for the one
+  // live tree (the gold ring arc is already counted in v3/v4 tests
+  // with different node sets; here arcs: gold fill+ring 2, tree
+  // mass 1, tree diamond 0 arcs).
+  assert.equal(on.calls.fill, off.calls.fill + 1, 'one mass fill for the live tree');
+  assert.equal(on.calls.arc, 3, 'tonal arcs: gold fill + gold ring + tree mass');
+  assert.equal(off.calls.arc, 2, 'plain arcs: tree + gold circle fills');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
