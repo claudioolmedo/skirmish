@@ -23,6 +23,8 @@ import {
   nodeDotShape,
   MM_FOREST_MASS,
   forestMassRadius,
+  MM_BERRY_RING,
+  nodeRingColor,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -320,19 +322,22 @@ test('G6 node dots: tonal pass enlarges dots x1.7 and rings each live node; plai
   renderMinimap(off, g, emptyState({ nodes }));
   const on = makeStubCtx();
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
-  // Tonal adds exactly one ring stroke + one extra arc per LIVE node,
-  // and changes nothing else in the draw census.
+  // Tonal adds exactly one ring stroke per LIVE node; the gold ring
+  // re-arcs, but since v6 the stone dot is a SQUARE path (fill +
+  // ring), so it adds no arc.
   assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node');
-  assert.equal(on.calls.arc, off.calls.arc + 2, 'ring re-arcs each live node');
+  assert.equal(on.calls.arc, off.calls.arc, 'gold ring re-arcs (+1) while the stone fill arc becomes a square path (-1)');
   assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged');
   assert.equal(on.calls.fillRect, off.calls.fillRect, 'fillRects unchanged');
 });
 
 test('G6 node dots v4: trees draw as diamonds in the tonal pass only; other kinds keep circles', () => {
   // Shape channel: only kind 0 (tree) and only when tonal.
+  // (Since v6 kind 3 is 'square' — see the v6 test below.)
   assert.equal(nodeDotShape(0, true), 'diamond');
   assert.equal(nodeDotShape(0, false), 'circle');
   for (let k = 1; k < NODE_COLORS.length; k++) {
+    if (k === 3) continue;
     assert.equal(nodeDotShape(k, true), 'circle', `kind ${k} stays circular`);
   }
   // Diamond radius is x1.25 the tonal round-dot radius; circles unchanged.
@@ -395,6 +400,41 @@ test('G6 node dots v5: forest mass underlay for trees in the tonal pass only', (
   assert.equal(on.calls.fill, off.calls.fill + 1, 'one mass fill for the live tree');
   assert.equal(on.calls.arc, 3, 'tonal arcs: gold fill + gold ring + tree mass');
   assert.equal(off.calls.arc, 2, 'plain arcs: tree + gold circle fills');
+});
+
+test('G6 node dots v6: stone squares and bigger light-ringed berries in the tonal pass only', () => {
+  // Stone takes the shape channel; plain pass untouched.
+  assert.equal(nodeDotShape(3, true), 'square');
+  assert.equal(nodeDotShape(3, false), 'circle');
+  assert.equal(nodeDotShape(1, true), 'circle', 'berries stay round');
+  // Berry size channel: x1.3 the tonal round-dot radius; plain unchanged.
+  const base = nodeDotRadius(4, 0.54, true);
+  assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), base * 1.3), 'berry dot enlarged x1.3');
+  assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain berry unchanged');
+  assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), base), 'stone square half-extent = round radius');
+  // Berry ring channel: light halo in tonal, dark hairline elsewhere.
+  assert.equal(nodeRingColor(1, true), MM_BERRY_RING);
+  assert.equal(nodeRingColor(1, false), MM_NODE_RING);
+  assert.equal(nodeRingColor(3, true), MM_NODE_RING, 'stone keeps the dark hairline');
+  assert.notEqual(MM_BERRY_RING, MM_NODE_RING);
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [
+    { x: 0, y: 0, kind: 3, amount: 250 }, // stone, live
+    { x: 5, y: 5, kind: 1, amount: 125 }, // berries, live
+  ];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  // Plain: two circle dots (2 fill arcs), no rings.
+  assert.equal(off.calls.arc, 2, 'plain pass: two circle dots');
+  // Tonal: stone = square paths (fill + ring: 3 lineTo + 1 closePath
+  // per trace); berries = fill arc + ring arc (2 arcs).
+  assert.equal(on.calls.arc, 2, 'tonal arcs: berry fill + berry ring only');
+  assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'stone square traced twice (fill + ring)');
+  assert.equal(on.calls.closePath - off.calls.closePath, 2, 'stone square closed twice (fill + ring)');
+  assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node');
+  assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged (no mass for stone/berry)');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {

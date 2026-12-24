@@ -250,7 +250,27 @@ export function nodeDotColor(kind, tonal) {
 // Every other kind keeps the v3 circle exactly; the plain (LOW)
 // pass is byte-identical for all kinds.
 export function nodeDotShape(kind, tonal) {
-  return tonal && kind === 0 ? 'diamond' : 'circle';
+  if (!tonal) return 'circle';
+  if (kind === 0) return 'diamond';
+  if (kind === 3) return 'square';
+  return 'circle';
+}
+// G6 node-dot v6 (bot-loop #1141): v5's live read scored the map
+// 6/10 overall — forest mass fixed trees (7/10) and gold read 7/10,
+// but stone stayed 5/10 and berries 4/10, the two weakest types.
+// v6 gives each its own channel in the tonal pass only:
+// - STONE (kind 3) takes the SHAPE channel like trees did in v4:
+//   a square (a rock block, axis-aligned against the diamond world)
+//   instead of a near-white circle that reads as a pale speck.
+// - BERRIES (kind 1) take SIZE + RING channels: the dot grows x1.3
+//   and its ring turns LIGHT (see MM_BERRY_RING) instead of the
+//   dark hairline — a pink dot with a pale halo can no longer be
+//   confused with the plain red enemy unit dots (live vigia in
+//   #1140: "ponto rosa pode confundir-se com o Scout inimigo").
+// The plain (LOW) pass is byte-identical for every kind.
+export const MM_BERRY_RING = 'rgba(255, 238, 246, 0.95)';
+export function nodeRingColor(kind, tonal) {
+  return tonal && kind === 1 ? MM_BERRY_RING : MM_NODE_RING;
 }
 // G6 node-dot v5 (bot-loop #1140): v4's live read scored tree
 // legibility 4/10 — the forest read as a speckled green mass and
@@ -271,7 +291,10 @@ export function forestMassRadius(kind, cellSize, scale, tonal) {
 }
 export function nodeDotRadiusFor(kind, cellSize, scale, tonal) {
   const r = nodeDotRadius(cellSize, scale, tonal);
-  return nodeDotShape(kind, tonal) === 'diamond' ? r * 1.25 : r;
+  if (nodeDotShape(kind, tonal) === 'diamond') return r * 1.25;
+  // v6: berries grow x1.3 in the tonal pass (size channel).
+  if (tonal && kind === 1) return r * 1.3;
+  return r;
 }
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
 export const VIEWPORT_COLOR = 'rgba(255, 255, 255, 0.9)';
@@ -425,14 +448,21 @@ export function renderMinimap(ctx, g, state) {
       ctx.fill();
     }
     const nodeR = nodeDotRadiusFor(n.kind, cellSize, g.scale, state.tonal);
-    const diamond = nodeDotShape(n.kind, state.tonal) === 'diamond';
+    const shape = nodeDotShape(n.kind, state.tonal);
     const traceDot = () => {
       ctx.beginPath();
-      if (diamond) {
+      if (shape === 'diamond') {
         ctx.moveTo(mx, my - nodeR);
         ctx.lineTo(mx + nodeR, my);
         ctx.lineTo(mx, my + nodeR);
         ctx.lineTo(mx - nodeR, my);
+        ctx.closePath();
+      } else if (shape === 'square') {
+        // v6: stone draws as an axis-aligned square (rock block).
+        ctx.moveTo(mx - nodeR, my - nodeR);
+        ctx.lineTo(mx + nodeR, my - nodeR);
+        ctx.lineTo(mx + nodeR, my + nodeR);
+        ctx.lineTo(mx - nodeR, my + nodeR);
         ctx.closePath();
       } else {
         ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
@@ -445,8 +475,10 @@ export function renderMinimap(ctx, g, state) {
     // (groundDetail) pass, so LOW keeps the plain dots exactly.
     // v3: hairline 1 px — the bright centre carries the type.
     // v4: the ring follows the dot's shape (diamond for trees).
+    // v6: berries ring LIGHT (nodeRingColor), stone's ring follows
+    // the new square shape.
     if (state.tonal) {
-      ctx.strokeStyle = MM_NODE_RING;
+      ctx.strokeStyle = nodeRingColor(n.kind, state.tonal);
       ctx.lineWidth = 1;
       traceDot();
       ctx.stroke();
