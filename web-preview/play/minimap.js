@@ -151,9 +151,9 @@ export const MM_MANGROVE_DIM = '#4f7a62';
 // colour areas while the world itself is textured. When the caller
 // passes `tonal: true` (app.js passes Q.groundDetail — LOW sheds it,
 // like every cosmetic pass), each terrain cell is shaded by a
-// bounded per-cell factor from the same hash family: fine grain
-// (salt 5) picks one of four factors in [0.80, 1.20], and a coarse
-// 4x4 patch term (salt 9) can shift it one step. The SAME factor
+// bounded factor from the same hash family in [0.80, 1.20]: the
+// coarse 4x4 patch (salt 9) picks the factor and the fine grain
+// (salt 5) nudges it one step only at its extremes (run #1129). The SAME factor
 // applies to a cell's FULL and DIM variants, so dimmed explored
 // ground stays dimmer than its live colour (factor ratio preserves
 // the ~0.55 DIM/FULL luminance gap). Shroud cells are never toned.
@@ -165,6 +165,14 @@ export const MM_MANGROVE_DIM = '#4f7a62';
 // ±10% step vanishes. The factors are widened to [0.80, 1.20]
 // (mean exactly 1.00, ordering and the FULL/DIM relationship
 // unchanged) so the tonal mosaic is actually visible to a player.
+// Patch dominance (run #1129): widening alone STILL read flat live
+// in #1122–#1129 — the per-cell fine grain averages out when a cell
+// covers ~1 device pixel, so neighbouring tones blend into one
+// uniform colour. The tone index is now driven by the 4x4 PATCH
+// hash (salt 9): a whole block shares one factor, so the mosaic
+// survives at ~4 px per patch; the fine grain (salt 5) only nudges
+// the index one step at its extremes (<0.04 / >0.96), keeping a
+// whisper of per-cell variation inside a patch.
 export const MM_TONE_FACTORS = [0.80, 0.93, 1.07, 1.20];
 export function mmToneHash(gx, gy, salt) {
   let h = Math.imul((gx + 1) ^ Math.imul(salt + 1, 0x9E3779B1), 0x85EBCA6B);
@@ -178,10 +186,13 @@ export function mmToneHash(gx, gy, salt) {
 }
 const mmToneCache = new Map();
 export function mmToneColor(hex, gx, gy) {
-  let idx = Math.min(3, Math.floor(mmToneHash(gx, gy, 5) * 4));
-  const patch = mmToneHash(gx >> 2, gy >> 2, 9);
-  if (patch > 0.78 && idx < 3) idx += 1;
-  else if (patch < 0.22 && idx > 0) idx -= 1;
+  // Patch-dominant index (run #1129, see MM_TONE_FACTORS note):
+  // the 4x4 block picks the factor; fine grain nudges only at
+  // its extremes so patches stay coherent at minimap scale.
+  let idx = Math.min(3, Math.floor(mmToneHash(gx >> 2, gy >> 2, 9) * 4));
+  const fine = mmToneHash(gx, gy, 5);
+  if (fine > 0.96 && idx < 3) idx += 1;
+  else if (fine < 0.04 && idx > 0) idx -= 1;
   const key = `${hex}|${idx}`;
   let out = mmToneCache.get(key);
   if (out) return out;
