@@ -327,10 +327,24 @@ export function berryOuterRingRadius(kind, tonal, r) {
 // squares — while the bright dot, light halo and centre pip stay
 // on top marking each bush. Tonal pass only; plain (LOW) pass
 // byte-identical.
+// G6 node-dot v10 (bot-loop #1146): v9 was measured live twice
+// (#1144/#1145) — berries became the most findable type (8/10,
+// vivid pink at a glance), but the patch still reads as a broken
+// crescent/ring around a dark centre. Diagnosis closed in #1145:
+// the bushes themselves form a loose arc and the centre is plain
+// dark grass between bushes — at x1.7 the mass discs (r ~5.1 px on
+// the 3.0 px floor) do not reach across that inter-bush gap, so
+// the patch body keeps a hole that reads as "not berries" in the
+// middle. v10 widens the mass to x2.4 the dot radius (r ~7.2 px on
+// the floor): neighbouring discs now overlap across the centre of
+// a typical patch, closing the hole into one solid pink body,
+// while the bright dot, light halo and centre pip stay on top
+// marking each bush. Tonal pass only; plain (LOW) pass unchanged.
 export const MM_BERRY_MASS = '#bf2a62';
+export const MM_BERRY_MASS_MULT = 2.4;
 export function berryMassRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 1) return 0;
-  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 1.7;
+  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * MM_BERRY_MASS_MULT;
 }
 // G6 node-dot v5 (bot-loop #1140): v4's live read scored tree
 // legibility 4/10 — the forest read as a speckled green mass and

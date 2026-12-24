@@ -501,9 +501,10 @@ test('G6 node dots v8/v9: stone floor 4.5 px; berry centre pip kept, outer ring 
   assert.notEqual(MM_BERRY_CORE, MM_BERRY_RING, 'core differs from the halo ring');
 });
 
-test('G6 node dots v9: berries get a vivid pink patch-mass underlay (tonal only)', () => {
+test('G6 node dots v9/v10: berries get a vivid pink patch-mass underlay (tonal only)', () => {
   const r = nodeDotRadiusFor(1, 4, 0.54, true);
-  assert.ok(near(berryMassRadius(1, 4, 0.54, true), r * 1.7), 'berry mass is x1.7 the dot radius');
+  assert.ok(near(berryMassRadius(1, 4, 0.54, true), r * 2.4), 'v10: berry mass is x2.4 the dot radius (closes the patch centre)');
+  assert.ok(berryMassRadius(1, 4, 0.54, true) > r * 2, 'v10: mass discs overlap across a one-cell inter-bush gap');
   assert.equal(berryMassRadius(1, 4, 0.54, false), 0, 'no berry mass in the plain pass');
   assert.equal(berryMassRadius(0, 4, 0.54, true), 0, 'no berry mass for trees (forest has its own)');
   assert.equal(berryMassRadius(3, 4, 0.54, true), 0, 'no berry mass for stone');
