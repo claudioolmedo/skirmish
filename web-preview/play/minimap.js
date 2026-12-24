@@ -219,7 +219,12 @@ export function mmToneColor(hex, gx, gy) {
 export const MM_NODE_RING = 'rgba(5, 7, 10, 0.85)';
 export function nodeDotRadius(cellSize, scale, tonal) {
   const base = Math.max(1.1, cellSize * scale * 0.32);
-  return tonal ? base * 1.35 : base;
+  // x1.7 (was x1.35 in the first #1137 cut): the first cut's live
+  // verification found the gain real but too subtle at native size
+  // — the ring was not legible at 1x and stone/tree dots still
+  // merged into the terrain. Native minimap size is the binding
+  // constraint, so the dot itself has to be bigger.
+  return tonal ? base * 1.7 : base;
 }
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
 export const VIEWPORT_COLOR = 'rgba(255, 255, 255, 0.9)';
@@ -373,7 +378,7 @@ export function renderMinimap(ctx, g, state) {
     // (groundDetail) pass, so LOW keeps the plain dots exactly.
     if (state.tonal) {
       ctx.strokeStyle = MM_NODE_RING;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
       ctx.stroke();
