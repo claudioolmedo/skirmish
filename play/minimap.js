@@ -252,6 +252,23 @@ export function nodeDotColor(kind, tonal) {
 export function nodeDotShape(kind, tonal) {
   return tonal && kind === 0 ? 'diamond' : 'circle';
 }
+// G6 node-dot v5 (bot-loop #1140): v4's live read scored tree
+// legibility 4/10 — the forest read as a speckled green mass and
+// the individual diamond shape did not survive at native size.
+// v5 stops fighting for the individual tree and paints the FOREST
+// AS A MASS instead: in the tonal pass each live tree node first
+// gets a large, dark deep-green underlay disc (radius x2.1 the
+// tree diamond). Neighbouring trees' discs overlap and merge into
+// one continuous dark forest body — the dark-on-light channel the
+// terrain cannot own (every land FULL/DIM colour is lighter), so
+// forest area reads at a glance, with the vivid v4 diamond still
+// centred on top marking the node itself. Other kinds get no
+// underlay; the plain (LOW) pass is byte-identical.
+export const MM_FOREST_MASS = '#17351f';
+export function forestMassRadius(kind, cellSize, scale, tonal) {
+  if (!tonal || kind !== 0) return 0;
+  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 2.1;
+}
 export function nodeDotRadiusFor(kind, cellSize, scale, tonal) {
   const r = nodeDotRadius(cellSize, scale, tonal);
   return nodeDotShape(kind, tonal) === 'diamond' ? r * 1.25 : r;
@@ -399,6 +416,14 @@ export function renderMinimap(ctx, g, state) {
   for (const n of state.nodes || []) {
     if (n.amount <= 0) continue;
     const [mx, my] = worldToMinimap(g, n.x, n.y);
+    // G6 v5: forest-mass underlay for tree nodes (tonal pass only).
+    const massR = forestMassRadius(n.kind, cellSize, g.scale, state.tonal);
+    if (massR > 0) {
+      ctx.fillStyle = MM_FOREST_MASS;
+      ctx.beginPath();
+      ctx.arc(mx, my, massR, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const nodeR = nodeDotRadiusFor(n.kind, cellSize, g.scale, state.tonal);
     const diamond = nodeDotShape(n.kind, state.tonal) === 'diamond';
     const traceDot = () => {
