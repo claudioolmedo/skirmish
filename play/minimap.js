@@ -239,6 +239,23 @@ export const NODE_COLORS_TONAL = ['#4caf50', '#ff5c93', '#ffe14d', '#eef1f5', '#
 export function nodeDotColor(kind, tonal) {
   return (tonal ? NODE_COLORS_TONAL[kind] : NODE_COLORS[kind]) || '#ffffff';
 }
+// G6 node-dot v4 (bot-loop #1139): v3's live read scored 5/10 —
+// berries/gold confident, stone fairly confident, but TREE dots
+// stayed the weak type: vivid green on green terrain merges no
+// matter how saturated the centre is, because colour is the only
+// channel and the terrain owns that channel. v4 gives trees a
+// SHAPE channel in the tonal pass only: a tree node draws as a
+// diamond (the minimap's own world shape, read as a canopy) at
+// x1.25 the round-dot radius, ringed with the same hairline.
+// Every other kind keeps the v3 circle exactly; the plain (LOW)
+// pass is byte-identical for all kinds.
+export function nodeDotShape(kind, tonal) {
+  return tonal && kind === 0 ? 'diamond' : 'circle';
+}
+export function nodeDotRadiusFor(kind, cellSize, scale, tonal) {
+  const r = nodeDotRadius(cellSize, scale, tonal);
+  return nodeDotShape(kind, tonal) === 'diamond' ? r * 1.25 : r;
+}
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
 export const VIEWPORT_COLOR = 'rgba(255, 255, 255, 0.9)';
 export const SELECTED_COLOR = '#ffcf4d'; // matches the main view's selection gold
@@ -379,22 +396,34 @@ export function renderMinimap(ctx, g, state) {
   }
 
   // Resource nodes as colored dots.
-  const nodeR = nodeDotRadius(cellSize, g.scale, state.tonal);
   for (const n of state.nodes || []) {
     if (n.amount <= 0) continue;
     const [mx, my] = worldToMinimap(g, n.x, n.y);
+    const nodeR = nodeDotRadiusFor(n.kind, cellSize, g.scale, state.tonal);
+    const diamond = nodeDotShape(n.kind, state.tonal) === 'diamond';
+    const traceDot = () => {
+      ctx.beginPath();
+      if (diamond) {
+        ctx.moveTo(mx, my - nodeR);
+        ctx.lineTo(mx + nodeR, my);
+        ctx.lineTo(mx, my + nodeR);
+        ctx.lineTo(mx - nodeR, my);
+        ctx.closePath();
+      } else {
+        ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
+      }
+    };
     ctx.fillStyle = nodeDotColor(n.kind, state.tonal);
-    ctx.beginPath();
-    ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
+    traceDot();
     ctx.fill();
     // G6 legibility ring (see MM_NODE_RING): only in the tonal
     // (groundDetail) pass, so LOW keeps the plain dots exactly.
     // v3: hairline 1 px — the bright centre carries the type.
+    // v4: the ring follows the dot's shape (diamond for trees).
     if (state.tonal) {
       ctx.strokeStyle = MM_NODE_RING;
       ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(mx, my, nodeR, 0, Math.PI * 2);
+      traceDot();
       ctx.stroke();
     }
   }
