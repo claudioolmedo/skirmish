@@ -137,3 +137,29 @@ test('tonal ON: shroud is never toned and water tones too', () => {
 test('mmToneColor is stable per (colour, cell)', () => {
   assert.equal(mmToneColor('#4d783c', 7, 11), mmToneColor('#4d783c', 7, 11));
 });
+
+test('tone is patch-dominant: a 4x4 block is (nearly) one tone (run #1129)', () => {
+  // Per-cell grain averaged out at ~1 px/cell in live sessions
+  // #1122-#1129 (minimap read as one flat green). Within any 4x4
+  // patch one modal tone (the patch factor) must cover at least
+  // 10 of 16 cells — extreme-fine nudges may speckle the rest —
+  // and neighbouring patches must actually differ somewhere.
+  for (let by = 0; by < 8; by++) {
+    for (let bx = 0; bx < 8; bx++) {
+      const counts = new Map();
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          const c = mmToneColor('#4d783c', bx * 4 + x, by * 4 + y);
+          counts.set(c, (counts.get(c) || 0) + 1);
+        }
+      }
+      const modal = Math.max(...counts.values());
+      assert.ok(modal >= 10, `patch ${bx},${by} modal tone covers only ${modal}/16 cells`);
+    }
+  }
+  const patchTones = new Set();
+  for (let by = 0; by < 8; by++) {
+    for (let bx = 0; bx < 8; bx++) patchTones.add(mmToneColor('#4d783c', bx * 4, by * 4));
+  }
+  assert.ok(patchTones.size >= 3, `distinct patch tones ${patchTones.size}`);
+});

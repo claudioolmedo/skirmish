@@ -50,6 +50,18 @@ test('the release syncs mouseWorld to the release point before committing', () =
     'the sync happens after the endpoint is computed');
 });
 
+test('selection box is suppressed during a wall placement drag (runs #1128/#1129)', () => {
+  // Live defect: dragging a wall line showed a FILLED translucent
+  // gold rectangle spanning the drag, covering the per-segment
+  // ghost diamonds. Root cause: the unit-selection drag box paints
+  // unconditionally while left-dragging, including wall drags.
+  const i = appJs.indexOf('// Selection box while left-dragging');
+  assert.ok(i >= 0, 'selection box block present');
+  const block = appJs.slice(i, i + 900);
+  assert.match(block, /if \(lDrag && lDrag\.moved\s*&& !\(placement && isWallKind\(placement\.kind\) && wallAnchor\)\)/,
+    'selection box gated off while a wall drag is live');
+});
+
 test('the wall ghost still renders from mouseWorld and the release endpoint', () => {
   assert.ok(appJs.includes('const cells = wallLineCells(wallAnchor[0], wallAnchor[1], cx, cy);'),
     'the ghost expands the line from the mouseWorld cell');

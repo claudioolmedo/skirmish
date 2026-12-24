@@ -21883,7 +21883,13 @@ function draw() {
   }
 
   // Selection box while left-dragging: translucent gold rect.
-  if (lDrag && lDrag.moved) {
+  // Wall-drag exception (bot-loop #1128/#1129, live-confirmed): while
+  // a wall line is being dragged, this gold filled rect painted over
+  // the per-segment ghost diamonds and read as a filled translucent
+  // rectangle instead of a line of segments — suppress it so the
+  // wall preview is only the segment line + its label.
+  if (lDrag && lDrag.moved
+    && !(placement && isWallKind(placement.kind) && wallAnchor)) {
     const x = Math.min(lDrag.x0, lDrag.x1);
     const y = Math.min(lDrag.y0, lDrag.y1);
     const w = Math.abs(lDrag.x1 - lDrag.x0);
