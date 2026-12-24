@@ -31,6 +31,8 @@ import {
   MM_BERRY_CORE,
   berryCoreRadius,
   berryOuterRingRadius,
+  MM_BERRY_MASS,
+  berryMassRadius,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -436,13 +438,13 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   // Plain: two circle dots (2 fill arcs), no rings.
   assert.equal(off.calls.arc, 2, 'plain pass: two circle dots');
   // Tonal: stone = square paths (fill + ring: 3 lineTo + 1 closePath
-  // per trace); berries = fill arc + ring arc + v8 outer separator
-  // arc + v8 centre pip arc (4 arcs).
-  assert.equal(on.calls.arc, 4, 'tonal arcs: berry fill + ring + v8 outer ring + v8 core');
+  // per trace); berries = v9 mass arc + fill arc + ring arc + centre
+  // pip arc (4 arcs; the v8 outer separator arc is retired).
+  assert.equal(on.calls.arc, 4, 'tonal arcs: berry mass + fill + ring + core');
   assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'stone square traced twice (fill + ring)');
   assert.equal(on.calls.closePath - off.calls.closePath, 2, 'stone square closed twice (fill + ring)');
-  assert.equal(on.calls.stroke, off.calls.stroke + 3, 'one ring per live node + v8 berry outer ring');
-  assert.equal(on.calls.fill, off.calls.fill + 1, 'v8 berry centre pip is the only extra fill');
+  assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node (v9 retired the berry outer ring)');
+  assert.equal(on.calls.fill, off.calls.fill + 2, 'v9 berry mass + centre pip are the extra fills');
 });
 
 test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal pass only', () => {
@@ -483,7 +485,7 @@ test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal
   assert.ok(widthsAtStroke.includes(1), 'tonal stone ring stays 1 px');
 });
 
-test('G6 node dots v8: stone floor 4.5 px; berries get separator ring + centre pip (tonal only)', () => {
+test('G6 node dots v8/v9: stone floor 4.5 px; berry centre pip kept, outer ring retired by v9 (tonal only)', () => {
   assert.equal(MM_MIN_STONE_R, 4.5, 'stone floor is 4.5 px half-extent');
   assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), 4.5), 'stone floored at 4.5 px');
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), MM_MIN_NODE_R), 'berries keep the 3 px floor');
@@ -493,10 +495,30 @@ test('G6 node dots v8: stone floor 4.5 px; berries get separator ring + centre p
   assert.ok(near(berryCoreRadius(1, true, r), r * 0.38), 'berry core is 38% of the dot');
   assert.equal(berryCoreRadius(1, false, r), 0, 'no core in the plain pass');
   assert.equal(berryCoreRadius(3, true, r), 0, 'no core for stone');
-  assert.ok(near(berryOuterRingRadius(1, true, r), r + 2), 'outer separator sits 2 px beyond the dot');
+  assert.equal(berryOuterRingRadius(1, true, r), 0, 'v9: outer separator retired (it merged into a dark blob live)');
   assert.equal(berryOuterRingRadius(1, false, r), 0, 'no outer ring in the plain pass');
   assert.equal(berryOuterRingRadius(2, true, r), 0, 'no outer ring for gold');
   assert.notEqual(MM_BERRY_CORE, MM_BERRY_RING, 'core differs from the halo ring');
+});
+
+test('G6 node dots v9: berries get a vivid pink patch-mass underlay (tonal only)', () => {
+  const r = nodeDotRadiusFor(1, 4, 0.54, true);
+  assert.ok(near(berryMassRadius(1, 4, 0.54, true), r * 1.7), 'berry mass is x1.7 the dot radius');
+  assert.equal(berryMassRadius(1, 4, 0.54, false), 0, 'no berry mass in the plain pass');
+  assert.equal(berryMassRadius(0, 4, 0.54, true), 0, 'no berry mass for trees (forest has its own)');
+  assert.equal(berryMassRadius(3, 4, 0.54, true), 0, 'no berry mass for stone');
+  assert.notEqual(MM_BERRY_MASS, MM_FOREST_MASS, 'berry mass is not the forest dark green');
+  assert.notEqual(MM_BERRY_MASS, nodeDotColor(1, true), 'berry mass differs from the bright dot on top');
+  // Render-level: one live berry in tonal adds exactly one mass
+  // arc + one mass fill over the plain pass's single dot.
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [{ x: 5, y: 5, kind: 1, amount: 125 }];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  assert.equal(off.calls.arc, 1, 'plain pass: one berry dot');
+  assert.equal(on.calls.arc, 4, 'tonal arcs: berry mass + fill + ring + pip');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {

@@ -306,7 +306,31 @@ export function berryCoreRadius(kind, tonal, r) {
   return tonal && kind === 1 ? r * 0.38 : 0;
 }
 export function berryOuterRingRadius(kind, tonal, r) {
-  return tonal && kind === 1 ? r + 2 : 0;
+  // v9 (bot-loop #1144): RETIRED — always 0. Kept as an export so
+  // the v8 call sites/tests have a stable pin for its removal.
+  return 0;
+}
+// G6 node-dot v9 (bot-loop #1144): v8 was measured live on the
+// CONFIRMED served build (md5 f9363969) — stone is FIXED (8/10,
+// squares ~7-9 px), but berries still scored 4/10: the patch read
+// as one dark blob, with no separator ring or centre pip
+// discernible even in a 3x crop. Diagnosis: bush centres sit about
+// one cell apart (~3 px at minimap scale), so v8's dark outer
+// rings (r+2 = 5 px radius) overlap into a continuous DARK mass
+// that swallows the pink centres — the separator became the blob.
+// v9 retires the outer ring and gives berries the FOREST treatment
+// (v5): the PATCH is the message. Each bush first paints a vivid
+// deep-pink underlay disc (MM_BERRY_MASS at x1.7 the dot radius)
+// that merges with its neighbours into one continuous bright-pink
+// patch body — unmistakably berries: pink family, distinct from
+// the forest's dark-green mass, gold's yellow and stone's white
+// squares — while the bright dot, light halo and centre pip stay
+// on top marking each bush. Tonal pass only; plain (LOW) pass
+// byte-identical.
+export const MM_BERRY_MASS = '#bf2a62';
+export function berryMassRadius(kind, cellSize, scale, tonal) {
+  if (!tonal || kind !== 1) return 0;
+  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 1.7;
 }
 // G6 node-dot v5 (bot-loop #1140): v4's live read scored tree
 // legibility 4/10 — the forest read as a speckled green mass and
@@ -487,6 +511,15 @@ export function renderMinimap(ctx, g, state) {
       ctx.arc(mx, my, massR, 0, Math.PI * 2);
       ctx.fill();
     }
+    // G6 v9: berry-patch mass underlay (tonal pass only) — see
+    // MM_BERRY_MASS note. Painted before the dot, like the forest.
+    const berryMassR = berryMassRadius(n.kind, cellSize, g.scale, state.tonal);
+    if (berryMassR > 0) {
+      ctx.fillStyle = MM_BERRY_MASS;
+      ctx.beginPath();
+      ctx.arc(mx, my, berryMassR, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const nodeR = nodeDotRadiusFor(n.kind, cellSize, g.scale, state.tonal);
     const shape = nodeDotShape(n.kind, state.tonal);
     const traceDot = () => {
@@ -523,20 +556,15 @@ export function renderMinimap(ctx, g, state) {
       ctx.lineWidth = nodeRingWidth(n.kind, state.tonal);
       traceDot();
       ctx.stroke();
-      // v8 berry separation: a dark outer separator ring beyond
-      // the light halo, then a bright centre pip — clustered
-      // berry dots keep one readable centre + outline per bush
-      // even where neighbouring fills touch.
-      const outerR = berryOuterRingRadius(n.kind, state.tonal, nodeR);
-      if (outerR > 0) {
-        ctx.strokeStyle = MM_NODE_RING;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(mx, my, outerR, 0, Math.PI * 2);
-        ctx.stroke();
+      // v8 berry centre pip (kept by v9): one bright centre per
+      // bush on top of the v9 patch mass. The v8 dark outer
+      // separator ring is RETIRED by v9 — at bush spacing it
+      // merged into the dark blob it was meant to prevent.
+      const coreR = berryCoreRadius(n.kind, state.tonal, nodeR);
+      if (coreR > 0) {
         ctx.fillStyle = MM_BERRY_CORE;
         ctx.beginPath();
-        ctx.arc(mx, my, berryCoreRadius(n.kind, state.tonal, nodeR), 0, Math.PI * 2);
+        ctx.arc(mx, my, coreR, 0, Math.PI * 2);
         ctx.fill();
       }
     }
