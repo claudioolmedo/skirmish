@@ -39,6 +39,8 @@ import {
   MM_GOLD_MASS,
   MM_MIN_GOLD_R,
   goldMassRadius,
+  MM_STONE_MASS,
+  stoneMassRadius,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -340,8 +342,8 @@ test('G6 node dots: tonal pass enlarges dots x1.7 and rings each live node; plai
   // re-arcs, but since v6 the stone dot is a SQUARE path (fill +
   // ring), so it adds no arc.
   assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node');
-  assert.equal(on.calls.arc, off.calls.arc + 1, 'v14: gold mass arc (+1) + gold ring re-arc (+1) while the stone fill arc becomes a square path (-1)');
-  assert.equal(on.calls.fill, off.calls.fill + 1, 'v14: one gold-mass fill added');
+  assert.equal(on.calls.arc, off.calls.arc + 2, 'v14: gold mass arc (+1) + gold ring re-arc (+1) while the stone fill arc becomes a square path (-1); v16: stone mass arc (+1)');
+  assert.equal(on.calls.fill, off.calls.fill + 2, 'v14: one gold-mass fill added; v16: one stone-mass fill added');
   assert.equal(on.calls.fillRect, off.calls.fillRect, 'fillRects unchanged');
 });
 
@@ -450,11 +452,11 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   // per trace); berries = v9 mass arc + fill arc + ring arc (3 arcs;
   // the v8 outer separator arc was retired by v9 and the v8 centre
   // pip by v13 — both near-white channels merged live).
-  assert.equal(on.calls.arc, 3, 'tonal arcs: berry mass + fill + ring (v13: no pip)');
+  assert.equal(on.calls.arc, 4, 'tonal arcs: berry mass + fill + ring (v13: no pip) + v16 stone mass');
   assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'stone square traced twice (fill + ring)');
   assert.equal(on.calls.closePath - off.calls.closePath, 2, 'stone square closed twice (fill + ring)');
   assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node (v9 retired the berry outer ring)');
-  assert.equal(on.calls.fill, off.calls.fill + 1, 'v9 berry mass is the only extra fill (v13 retired the pip fill)');
+  assert.equal(on.calls.fill, off.calls.fill + 2, 'v9 berry mass + v16 stone mass are the extra fills (v13 retired the pip fill)');
 });
 
 test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal pass only', () => {
@@ -666,6 +668,44 @@ test('G6 node dots v15: forest canopy core over the mass (tonal only)', () => {
   assert.equal(off.calls.arc, 1, 'plain pass: one tree dot arc');
   assert.equal(ctx.calls.arc, 2, 'tonal arcs: mass + canopy for one tree');
   assert.equal(ctx.calls.fill, off.calls.fill + 2, 'tonal adds mass + canopy fills for one tree');
+});
+
+test('G6 node dots v16: stone gets a patch-mass underlay (tonal only)', () => {
+  // Live #1151: stone 6/10 — the weakest type after the forest
+  // fix. Every other patch resource already had a mass channel
+  // (forest v5, berries v9, gold v14); stone's near-white square
+  // sat on bare land with only its hairline ring.
+  const r = nodeDotRadiusFor(3, 4, 0.54, true);
+  assert.equal(r, MM_MIN_STONE_R, 'stone square floored at MM_MIN_STONE_R');
+  assert.ok(near(stoneMassRadius(3, 4, 0.54, true), r * 1.5), 'v16: stone mass is x1.5 the square half-extent');
+  assert.ok(stoneMassRadius(3, 4, 0.54, true) > r * Math.SQRT2, 'v16: mass disc backs the whole square, corners included');
+  assert.equal(stoneMassRadius(3, 4, 0.54, false), 0, 'no stone mass in the plain pass');
+  for (const k of [0, 1, 2, 4, 5]) {
+    assert.equal(stoneMassRadius(k, 4, 0.54, true), 0, `no stone mass for kind ${k}`);
+  }
+  assert.notEqual(MM_STONE_MASS, MM_FOREST_MASS, 'stone mass is not the forest dark green');
+  assert.notEqual(MM_STONE_MASS, MM_BERRY_MASS, 'stone mass is not the berry pink');
+  assert.notEqual(MM_STONE_MASS, MM_GOLD_MASS, 'stone mass is not the gold amber');
+  assert.notEqual(MM_STONE_MASS, nodeDotColor(3, true), 'stone mass differs from the near-white square on top');
+  const lum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  };
+  assert.ok(lum(MM_STONE_MASS) < lum(nodeDotColor(3, true)), 'stone mass is darker than the square (dark body, light block)');
+  // Render-level: one live stone node in tonal adds exactly one
+  // mass arc over the plain pass (square dot + ring use lines).
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [{ x: 5, y: 5, kind: 3, amount: 800 }];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  // Plain stone is a circle dot (1 arc); tonal stone is a square
+  // path (0 arcs) plus the mass disc (1 arc) — arc counts match,
+  // and the mass is the one extra fill.
+  assert.equal(off.calls.arc, 1, 'plain pass: one stone circle dot arc');
+  assert.equal(on.calls.arc, 1, 'tonal arcs: exactly the stone mass disc (the square itself is lines)');
+  assert.equal(on.calls.fill, off.calls.fill + 1, 'tonal adds exactly the stone mass fill');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {

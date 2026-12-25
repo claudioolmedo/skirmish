@@ -381,6 +381,26 @@ export function berryOuterRingRadius(kind, tonal, r) {
 // registers. The mass colour is a dark amber — distinct from the
 // bright dot on top, the forest's dark green, the berries' pink
 // and stone's near-white squares. Plain (LOW) pass byte-identical.
+// G6 node-dot v16 (bot-loop #1152): stone was the last resource
+// kind with NO mass channel of its own — live #1151 scored it
+// 6/10, the weakest type after the forest fix: the near-white
+// v8 square (floor 4.5 px) sits directly on explored land with
+// only a 1 px hairline behind it, so a stone patch reads as
+// scattered pale specks with no body, and a lone pile has no
+// contrast anchor. v16 gives stone the patch-mass treatment in
+// the tonal pass only: a dark slate underlay disc
+// (MM_STONE_MASS, x1.5 the square's half-extent — just past the
+// square's corner diagonal, sqrt(2) ~= 1.41, so the disc backs
+// the whole square) whose discs merge across a patch into one
+// slate body, with the near-white squares on top. The slate is
+// distinct from the forest's dark green, gold's amber, the
+// berries' pink and every land tone. Plain (LOW) pass
+// byte-identical.
+export const MM_STONE_MASS = '#454b54';
+export function stoneMassRadius(kind, cellSize, scale, tonal) {
+  if (!tonal || kind !== 3) return 0;
+  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 1.5;
+}
 export const MM_GOLD_MASS = '#9a7b12';
 export const MM_MIN_GOLD_R = 3.0;
 export function goldMassRadius(kind, cellSize, scale, tonal) {
@@ -671,6 +691,16 @@ export function renderMinimap(ctx, g, state) {
       ctx.fillStyle = MM_GOLD_MASS;
       ctx.beginPath();
       ctx.arc(mx, my, goldMassR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // G6 v16: stone-patch mass underlay (tonal pass only) — see
+    // MM_STONE_MASS note. Painted in Pass A like the other
+    // masses, so cluster fills and all dots stay on top of it.
+    const stoneMassR = stoneMassRadius(n.kind, cellSize, g.scale, state.tonal);
+    if (stoneMassR > 0) {
+      ctx.fillStyle = MM_STONE_MASS;
+      ctx.beginPath();
+      ctx.arc(mx, my, stoneMassR, 0, Math.PI * 2);
       ctx.fill();
     }
   }
