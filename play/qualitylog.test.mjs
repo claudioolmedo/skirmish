@@ -370,7 +370,7 @@ test('no behaviour change: renderMinimap draws exactly as before (the census is 
     terrain, heights, fog,
     nodes: [], buildings: [], entities: [], cam: null,
   });
-  assert.deepEqual(ctx2.fills, ['#05070a', '#4e713b', '#3073b0', '#4d783c'],
+  assert.deepEqual(ctx2.fills, ['#05070a', '#5e8a41', '#3073b0', '#4a7038'],
     'shroud, explored land h3 (dim), visible water, visible land h0 — unchanged colours, unchanged order');
 });
 

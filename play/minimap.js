@@ -118,9 +118,21 @@ export const OBSTACLE_COLOR = '#232a20'; // wall cells read as dark blocks
 // The lowest FULL elevations were lifted to make that gap possible:
 // FULL LAND[0] at 2.80:1 left no room for a DIM both >= 2.5:1 and
 // visibly dimmer. Pinned by mmdim.test.mjs (floor + DIM < FULL).
+// G6 elevation ramp widening (bot-loop #1160, v24): live #1159
+// scored minimap elevation 2/10 and #1160 scored it 1/10 — v23
+// fixed the CHANNEL (chroma tone, ordering guaranteed) but the
+// ramp steps themselves were only ~x1.08 luminance, ~8 units
+// apart, invisible at ~1 px per cell. v24 widens the ramp: FULL
+// steps are now x1.147..x1.226 and DIM steps x1.123..x1.159
+// (grey-luminance ratios), while every mmdim pin still holds —
+// DIM[0] contrast vs shroud stays 2.65:1, every DIM stays
+// strictly dimmer than its FULL counterpart, and both ramps stay
+// monotonic. The v23 land-tone nudge worst ratio (1.062) stays
+// below the new smallest step (DIM 1.123), so toned ordering by
+// elevation is still guaranteed. Pinned by mmtonal.test.mjs.
 export const SHROUD_COLOR = '#05070a';
-export const MM_LAND = ['#4d783c', '#55813f', '#5d8a44', '#66944b', '#71a055'];
-export const MM_LAND_DIM = ['#3b5c30', '#416332', '#476a36', '#4e713b', '#567a43'];
+export const MM_LAND = ['#4a7038', '#5c8a3e', '#6fa446', '#84bd50', '#9cd65e'];
+export const MM_LAND_DIM = ['#3b5c30', '#476a34', '#527a3a', '#5e8a41', '#6b9a4a'];
 export const MM_WATER = '#3073b0';
 export const MM_WATER_DIM = '#265887';
 // Water W1 (MAP-08): shallows (terrain tag 2) — the main view's
@@ -222,7 +234,8 @@ export function mmToneColor(hex, gx, gy) {
 // CHROMA (saturation around the cell's own luminance, x0.72..x1.28)
 // plus a compressed luminance nudge in [0.97, 1.03] whose worst-case
 // ratio (1.03/0.97 = 1.062) stays below the smallest elevation step
-// (LAND[1]/LAND[0] = 1.077) — so toned luminance ordering by
+// (LAND[1]/LAND[0] = 1.077 at v23; v24 widened the ramp, see
+// the SHROUD_COLOR note — the smallest step is now DIM 1.123) — so toned luminance ordering by
 // elevation is guaranteed at every patch boundary, while the mosaic
 // still reads, now by saturation. Same patch index as mmToneColor,
 // same FULL/DIM relationship (the factor is per-cell, not per-level),
