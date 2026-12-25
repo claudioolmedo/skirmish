@@ -369,6 +369,24 @@ export function berryOuterRingRadius(kind, tonal, r) {
 // a typical patch, closing the hole into one solid pink body,
 // while the bright dot, light halo and centre pip stay on top
 // marking each bush. Tonal pass only; plain (LOW) pass unchanged.
+// G6 node-dot v14 (bot-loop #1150): gold was the last resource
+// kind with NO legibility channel of its own — live #1150 scored
+// it 4/10, the weakest type: 1-2 px pale-yellow specks at native
+// size, easy to miss and to confuse with stone. Gold nodes come
+// in mine patches (clusters), so v14 gives gold the patch-mass
+// treatment in the tonal pass only: a deep-amber underlay disc
+// (MM_GOLD_MASS, x2.1 the dot radius, the forest multiplier)
+// whose discs merge into one patch body, plus an absolute dot
+// floor (MM_MIN_GOLD_R, the berry floor) so a lone mine still
+// registers. The mass colour is a dark amber — distinct from the
+// bright dot on top, the forest's dark green, the berries' pink
+// and stone's near-white squares. Plain (LOW) pass byte-identical.
+export const MM_GOLD_MASS = '#9a7b12';
+export const MM_MIN_GOLD_R = 3.0;
+export function goldMassRadius(kind, cellSize, scale, tonal) {
+  if (!tonal || kind !== 2) return 0;
+  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 2.1;
+}
 export const MM_BERRY_MASS = '#bf2a62';
 export const MM_BERRY_MASS_MULT = 2.4;
 export function berryMassRadius(kind, cellSize, scale, tonal) {
@@ -445,6 +463,8 @@ export function nodeDotRadiusFor(kind, cellSize, scale, tonal) {
   // v8: stone's floor rises to MM_MIN_STONE_R (see v8 note above).
   if (tonal && kind === 3) return Math.max(r, MM_MIN_STONE_R);
   if (tonal && kind === 1) return Math.max(r, MM_MIN_NODE_R);
+  // v14: gold gets the berry-size floor (see MM_GOLD_MASS note).
+  if (tonal && kind === 2) return Math.max(r, MM_MIN_GOLD_R);
   return r;
 }
 export const BUILDING_COLOR = '#e8e3d5'; // own buildings when no color is given
@@ -616,6 +636,16 @@ export function renderMinimap(ctx, g, state) {
       ctx.fillStyle = MM_BERRY_MASS;
       ctx.beginPath();
       ctx.arc(mx, my, berryMassR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // G6 v14: gold-patch mass underlay (tonal pass only) — see
+    // MM_GOLD_MASS note. Painted in Pass A like the other masses,
+    // so berry cluster fills and all dots stay on top of it.
+    const goldMassR = goldMassRadius(n.kind, cellSize, g.scale, state.tonal);
+    if (goldMassR > 0) {
+      ctx.fillStyle = MM_GOLD_MASS;
+      ctx.beginPath();
+      ctx.arc(mx, my, goldMassR, 0, Math.PI * 2);
       ctx.fill();
     }
   }
