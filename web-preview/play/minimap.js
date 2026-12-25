@@ -439,7 +439,29 @@ export function berryOuterRingRadius(kind, tonal, r) {
 // geometry is strictly larger than the disc it replaces (area
 // 4r^2 vs pi r^2). Colour, factor, gating and the plain (LOW)
 // pass are unchanged.
-export const MM_STONE_MASS = '#79828e';
+// G6 node-dot v22 (bot-loop #1158): live #1157 scored stone
+// 3/10 next to the Town Center and live #1158 scored it 2/10 —
+// "no distinguishable stone mark next to the TC; stone and
+// building grey are effectively the same colour at minimap
+// scale". Diagnosis before touching (software-raster probe of
+// the REAL renderMinimap, Tiny geometry, 5-node stone cluster):
+// the v19 plate IS painted solid (340 slate px, 23x21 px bbox)
+// and neighbouring buildings overpaint only ~16% of it (287 px
+// with a TC + House + Barracks at live-like distances) — the
+// paint and the geometry are fine. The failure is the CHANNEL:
+// stone was the last kind whose body AND dot are both
+// achromatic, and on this minimap the buildings own the grey
+// family (parchment #e8e3d5 diamonds ~ the near-white square;
+// grey kinds #6f6f76 / #7a7a72 / #8d8578 ~ the slate plate).
+// Every kind that reads live — gold, berries, forest — reads
+// by HUE. v22 therefore moves the stone plate into the one hue
+// family no land, building or resource owns: a desaturated
+// steel blue (#647d99, hue ~212°, luminance ~122 — inside the
+// v17 bounds, still well under the near-white square). The
+// plate's square shape, factor, gating and the plain (LOW)
+// pass are unchanged; player-blue unit dots stay small circles
+// in a far more saturated blue, a different mark entirely.
+export const MM_STONE_MASS = '#647d99';
 export const MM_STONE_MASS_MULT = 2.2;
 export function stoneMassRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 3) return 0;

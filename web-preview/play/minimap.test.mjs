@@ -746,6 +746,38 @@ test('G6 node dots v16: stone gets a patch-mass underlay (tonal only)', () => {
   // from fog while staying well under the near-white square.
   assert.ok(lum(MM_STONE_MASS) > 100, 'v17: stone mass is a mid slate, separable from black fog');
   assert.ok(lum(MM_STONE_MASS) < 180, 'v17: stone mass stays a body tone, not a second bright dot');
+  // v22 (#1158): the plate takes the HUE channel — live #1157/#1158
+  // read the achromatic slate as building grey ("stone and building
+  // grey are effectively the same colour"). The plate's hue must sit
+  // in the blue family, 30deg+ clear of every building grey/parchment
+  // and land hue, while its blue channel clearly dominates (the old
+  // slate was near-neutral: b-r was only ~21 of 255).
+  const hue = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (d === 0) return 0;
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return h * 60 < 0 ? h * 60 + 360 : h * 60;
+  };
+  const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const stoneHue = hue(MM_STONE_MASS);
+  assert.ok(stoneHue >= 185 && stoneHue <= 235, `v22: stone plate hue is blue-family (${stoneHue.toFixed(0)}deg)`);
+  const sn = parseInt(MM_STONE_MASS.slice(1), 16);
+  assert.ok(((sn & 255) - ((sn >> 16) & 255)) >= 40, 'v22: stone plate blue channel dominates red by 40+ (was ~21 for the grey slate)');
+  for (const hex of ['#e8e3d5', '#7a7a72', '#8d8578', '#8a6b42']) {
+    assert.ok(hueDist(stoneHue, hue(hex)) >= 30, `v22: stone hue 30deg+ clear of building colour ${hex}`);
+  }
+  // The one blue-grey building kind (#6f6f76) is near-neutral
+  // (saturation ~0.06); the plate must be far more chromatic so
+  // the two never merge the way the old neutral slate did.
+  const sat = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const mx = Math.max((n >> 16) & 255, (n >> 8) & 255, n & 255);
+    const mn = Math.min((n >> 16) & 255, (n >> 8) & 255, n & 255);
+    return mx === 0 ? 0 : (mx - mn) / mx;
+  };
+  assert.ok(sat(MM_STONE_MASS) >= 4 * sat('#6f6f76'), 'v22: stone plate is 4x+ more chromatic than the blue-grey building kind');
   // Render-level: one live stone node in tonal adds exactly one
   // mass arc over the plain pass (square dot + ring use lines).
   const g = createMinimap({ worldHalf: H, ...MM });
