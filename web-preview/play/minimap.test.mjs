@@ -692,6 +692,11 @@ test('G6 node dots v16: stone gets a patch-mass underlay (tonal only)', () => {
     return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
   };
   assert.ok(lum(MM_STONE_MASS) < lum(nodeDotColor(3, true)), 'stone mass is darker than the square (dark body, light block)');
+  // v17 (#1153): the v16 slate (#454b54, lum ~73) merged into black
+  // fog live — the body must clear a mid-slate floor so it separates
+  // from fog while staying well under the near-white square.
+  assert.ok(lum(MM_STONE_MASS) > 100, 'v17: stone mass is a mid slate, separable from black fog');
+  assert.ok(lum(MM_STONE_MASS) < 180, 'v17: stone mass stays a body tone, not a second bright dot');
   // Render-level: one live stone node in tonal adds exactly one
   // mass arc over the plain pass (square dot + ring use lines).
   const g = createMinimap({ worldHalf: H, ...MM });

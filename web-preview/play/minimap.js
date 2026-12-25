@@ -396,7 +396,17 @@ export function berryOuterRingRadius(kind, tonal, r) {
 // distinct from the forest's dark green, gold's amber, the
 // berries' pink and every land tone. Plain (LOW) pass
 // byte-identical.
-export const MM_STONE_MASS = '#454b54';
+// G6 node-dot v17 (bot-loop #1153): live #1152 scored the v16
+// stone body 6/10 — the squares read, but the slate body did
+// NOT: at #454b54 (luminance ~73) the discs sit against black
+// fog and a narrow explored strip and merge into the black, so
+// the patch still reads as bare squares on nothing. v17 lifts
+// the mass to a mid slate (#79828e, luminance ~128): bright
+// enough to separate from fog black and from explored green,
+// still far below the near-white square (#eef1f5) on top, and
+// still distinct from forest green, gold amber and berry pink.
+// Radius, gating and the plain (LOW) pass are unchanged.
+export const MM_STONE_MASS = '#79828e';
 export function stoneMassRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 3) return 0;
   return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 1.5;
