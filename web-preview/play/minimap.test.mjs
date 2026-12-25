@@ -34,6 +34,9 @@ import {
   MM_BERRY_MASS,
   berryMassRadius,
   berryClusterFills,
+  MM_GOLD_MASS,
+  MM_MIN_GOLD_R,
+  goldMassRadius,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -335,8 +338,8 @@ test('G6 node dots: tonal pass enlarges dots x1.7 and rings each live node; plai
   // re-arcs, but since v6 the stone dot is a SQUARE path (fill +
   // ring), so it adds no arc.
   assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node');
-  assert.equal(on.calls.arc, off.calls.arc, 'gold ring re-arcs (+1) while the stone fill arc becomes a square path (-1)');
-  assert.equal(on.calls.fill, off.calls.fill, 'fills unchanged');
+  assert.equal(on.calls.arc, off.calls.arc + 1, 'v14: gold mass arc (+1) + gold ring re-arc (+1) while the stone fill arc becomes a square path (-1)');
+  assert.equal(on.calls.fill, off.calls.fill + 1, 'v14: one gold-mass fill added');
   assert.equal(on.calls.fillRect, off.calls.fillRect, 'fillRects unchanged');
 });
 
@@ -352,7 +355,7 @@ test('G6 node dots v4: trees draw as diamonds in the tonal pass only; other kind
   // Diamond radius is x1.25 the tonal round-dot radius; circles unchanged.
   const base = nodeDotRadius(4, 0.54, true);
   assert.ok(near(nodeDotRadiusFor(0, 4, 0.54, true), base * 1.25), 'tree diamond enlarged');
-  assert.ok(near(nodeDotRadiusFor(2, 4, 0.54, true), base), 'gold radius unchanged');
+  assert.ok(near(nodeDotRadiusFor(2, 4, 0.54, true), MM_MIN_GOLD_R), 'v14: gold radius floored at MM_MIN_GOLD_R');
   assert.ok(near(nodeDotRadiusFor(0, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain tree unchanged');
   const g = createMinimap({ worldHalf: H, ...MM });
   const nodes = [
@@ -367,12 +370,13 @@ test('G6 node dots v4: trees draw as diamonds in the tonal pass only; other kind
   assert.equal(off.calls.arc, 2, 'plain pass: two circle dots');
   // Tonal: gold = fill arc + ring arc (2 arcs); tree = diamond paths
   // (fill + ring), i.e. 4 lineTo per trace x2 traces, no tree arc.
-  assert.equal(on.calls.arc, 3, 'tonal pass: gold dot arcs (fill + ring) + tree forest-mass arc (v5)');
+  assert.equal(on.calls.arc, 4, 'tonal pass: gold mass + dot arcs (mass + fill + ring) + tree forest-mass arc (v5/v14)');
   assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'tree diamond traced twice (fill + ring): 3 lineTo per trace');
   assert.equal(on.calls.closePath - off.calls.closePath, 2, 'tree diamond closed twice (fill + ring)');
   // v5 (#1140): the tonal pass adds exactly one forest-mass fill
-  // for the live tree node (see the v5 test below).
-  assert.equal(on.calls.fill, off.calls.fill + 1, 'one forest-mass fill added (v5)');
+  // for the live tree node (see the v5 test below); v14 adds one
+  // gold-mass fill for the live gold node.
+  assert.equal(on.calls.fill, off.calls.fill + 2, 'one forest-mass fill (v5) + one gold-mass fill (v14)');
 });
 
 test('G6 node dots v5: forest mass underlay for trees in the tonal pass only', () => {
@@ -396,18 +400,17 @@ test('G6 node dots v5: forest mass underlay for trees in the tonal pass only', (
   const nodes = [
     { x: 0, y: 0, kind: 0, amount: 100 }, // tree, live
     { x: 5, y: 5, kind: 0, amount: 0 }, // tree, depleted: no mass
-    { x: -5, y: -5, kind: 2, amount: 800 }, // gold: no mass
+    { x: -5, y: -5, kind: 2, amount: 800 }, // gold: forest mass no; gold mass yes (v14)
   ];
   const off = makeStubCtx();
   renderMinimap(off, g, emptyState({ nodes }));
   const on = makeStubCtx();
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
-  // Tonal adds exactly one mass arc + one mass fill for the one
-  // live tree (the gold ring arc is already counted in v3/v4 tests
-  // with different node sets; here arcs: gold fill+ring 2, tree
-  // mass 1, tree diamond 0 arcs).
-  assert.equal(on.calls.fill, off.calls.fill + 1, 'one mass fill for the live tree');
-  assert.equal(on.calls.arc, 3, 'tonal arcs: gold fill + gold ring + tree mass');
+  // Tonal adds one forest-mass arc + fill for the one live tree
+  // and (v14) one gold-mass arc + fill for the gold node; here
+  // arcs: gold mass+fill+ring 3, tree mass 1, tree diamond 0 arcs.
+  assert.equal(on.calls.fill, off.calls.fill + 2, 'one forest-mass fill + one gold-mass fill (v14)');
+  assert.equal(on.calls.arc, 4, 'tonal arcs: gold mass + gold fill + gold ring + tree mass');
   assert.equal(off.calls.arc, 2, 'plain arcs: tree + gold circle fills');
 });
 
@@ -461,7 +464,8 @@ test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal
   assert.ok(near(nodeDotRadiusFor(3, 40, 0.54, true), nodeDotRadius(40, 0.54, true)), 'large stone unchanged');
   assert.ok(near(nodeDotRadiusFor(1, 40, 0.54, true), nodeDotRadius(40, 0.54, true) * 1.3), 'large berries keep x1.3');
   // Other kinds untouched by the floor; plain pass untouched for all.
-  assert.ok(near(nodeDotRadiusFor(2, 4, 0.54, true), nodeDotRadius(4, 0.54, true)), 'gold not floored');
+  assert.ok(near(nodeDotRadiusFor(2, 4, 0.54, true), MM_MIN_GOLD_R), 'v14: gold floored at MM_MIN_GOLD_R');
+  assert.ok(near(nodeDotRadiusFor(2, 40, 0.54, true), nodeDotRadius(40, 0.54, true)), 'v14: large gold above the floor unchanged');
   assert.ok(near(nodeDotRadiusFor(0, 4, 0.54, true), nodeDotRadius(4, 0.54, true) * 1.25), 'tree diamond not floored');
   assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain stone unchanged');
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain berries unchanged');
@@ -591,6 +595,35 @@ test('G6 node dots v12: berry cluster fill paints AFTER every forest-mass underl
   const off = makeStubCtx();
   renderMinimap(off, g, emptyState({ nodes }));
   assert.equal(off.calls.arc, 7, 'plain pass: six berry dots + one tree dot, no fills');
+});
+
+test('G6 node dots v14: gold gets a patch-mass underlay + dot floor (tonal only)', () => {
+  // Live #1150: gold 4/10 — 1-2 px pale specks, weakest type, no
+  // mass channel and no size floor (every other patch resource
+  // already had one: forest v5, stone v6-v8, berries v9-v13).
+  const r = nodeDotRadiusFor(2, 4, 0.54, true);
+  assert.equal(MM_MIN_GOLD_R, 3.0, 'gold floor is 3.0 px (the berry floor)');
+  assert.ok(near(r, Math.max(nodeDotRadius(4, 0.54, true), MM_MIN_GOLD_R)), 'gold dot floored at MM_MIN_GOLD_R');
+  assert.ok(near(goldMassRadius(2, 4, 0.54, true), r * 2.1), 'v14: gold mass is x2.1 the dot radius (the forest multiplier)');
+  assert.ok(goldMassRadius(2, 4, 0.54, true) > r * 2, 'v14: mass discs overlap across a one-cell inter-node gap');
+  assert.equal(goldMassRadius(2, 4, 0.54, false), 0, 'no gold mass in the plain pass');
+  assert.equal(goldMassRadius(0, 4, 0.54, true), 0, 'no gold mass for trees');
+  assert.equal(goldMassRadius(1, 4, 0.54, true), 0, 'no gold mass for berries');
+  assert.equal(goldMassRadius(3, 4, 0.54, true), 0, 'no gold mass for stone');
+  assert.notEqual(MM_GOLD_MASS, MM_FOREST_MASS, 'gold mass is not the forest dark green');
+  assert.notEqual(MM_GOLD_MASS, MM_BERRY_MASS, 'gold mass is not the berry pink');
+  assert.notEqual(MM_GOLD_MASS, nodeDotColor(2, true), 'gold mass differs from the bright dot on top');
+  assert.ok(near(nodeDotRadiusFor(2, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain gold unchanged');
+  // Render-level: one live gold node in tonal adds exactly one
+  // mass arc over the plain pass (dot + ring already counted).
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [{ x: 5, y: 5, kind: 2, amount: 800 }];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  assert.equal(off.calls.arc, 1, 'plain pass: one gold dot');
+  assert.equal(on.calls.arc, 3, 'tonal arcs: gold mass + dot + ring');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
