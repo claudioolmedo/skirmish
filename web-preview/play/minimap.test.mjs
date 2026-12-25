@@ -208,7 +208,7 @@ test('fog base: per-cell terrain under fog states (M7)', () => {
   assert.equal(fills.length, GW * GH);
   assert.equal(fills[0].fill, '#05070a', 'unexplored = shroud');
   assert.equal(fills[5 * GW + 5].fill, '#3073b0', 'visible water');
-  assert.equal(fills[6 * GW + 6].fill, '#4e713b', 'explored land at height 3 (dim)');
+  assert.equal(fills[6 * GW + 6].fill, '#5e8a41', 'explored land at height 3 (dim)');
   assert.deepEqual([fills[6 * GW + 6].x, fills[6 * GW + 6].y], [6, 6]);
 });
 

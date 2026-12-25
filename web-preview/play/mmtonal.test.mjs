@@ -200,6 +200,26 @@ test('land tone preserves elevation luminance ordering (v23)', () => {
   for (const f of ctx.fills) assert.ok(allowed.has(f.style), `land fill ${f.style} not from mmLandToneColor`);
 });
 
+// v24 (run #1160): the elevation ramp steps themselves must be
+// wide enough to see at ~1 px per cell. v23's steps were ~x1.08
+// and live scored elevation 1-2/10 twice; v24 requires every
+// adjacent FULL step >= x1.14 and every DIM step >= x1.11
+// (grey luminance), with total ramp span >= x1.85 FULL.
+test('elevation ramp steps are wide enough to read (v24)', () => {
+  const grey = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  };
+  for (const [ramp, minStep] of [[MM_LAND, 1.14], [MM_LAND_DIM, 1.11]]) {
+    for (let i = 1; i < ramp.length; i++) {
+      const step = grey(ramp[i]) / grey(ramp[i - 1]);
+      assert.ok(step >= minStep, `step ${i} is x${step.toFixed(3)}, below x${minStep}`);
+    }
+  }
+  const span = grey(MM_LAND[MM_LAND.length - 1]) / grey(MM_LAND[0]);
+  assert.ok(span >= 1.85, `FULL ramp span x${span.toFixed(2)}, below x1.85`);
+});
+
 test('tone is patch-dominant: a 4x4 block is (nearly) one tone (run #1129)', () => {
   // Per-cell grain averaged out at ~1 px/cell in live sessions
   // #1122-#1129 (minimap read as one flat green). Within any 4x4
