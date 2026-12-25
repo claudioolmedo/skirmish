@@ -343,7 +343,7 @@ test('G6 node dots: tonal pass enlarges dots x1.7 and rings each live node; plai
   // re-arcs, but since v6 the stone dot is a SQUARE path (fill +
   // ring), so it adds no arc.
   assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node');
-  assert.equal(on.calls.arc, off.calls.arc + 2, 'v14: gold mass arc (+1) + gold ring re-arc (+1) while the stone fill arc becomes a square path (-1); v16: stone mass arc (+1)');
+  assert.equal(on.calls.arc, off.calls.arc + 1, 'v14: gold mass arc (+1) + gold ring re-arc (+1) while the stone fill arc becomes a square path (-1); v16: stone mass arc (+1); v19: stone mass is a square plate (lines, no arc)');
   assert.equal(on.calls.fill, off.calls.fill + 2, 'v14: one gold-mass fill added; v16: one stone-mass fill added');
   assert.equal(on.calls.fillRect, off.calls.fillRect, 'fillRects unchanged');
 });
@@ -453,9 +453,9 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   // per trace); berries = v9 mass arc + fill arc + ring arc (3 arcs;
   // the v8 outer separator arc was retired by v9 and the v8 centre
   // pip by v13 — both near-white channels merged live).
-  assert.equal(on.calls.arc, 4, 'tonal arcs: berry mass + fill + ring (v13: no pip) + v16 stone mass');
-  assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'stone square traced twice (fill + ring)');
-  assert.equal(on.calls.closePath - off.calls.closePath, 2, 'stone square closed twice (fill + ring)');
+  assert.equal(on.calls.arc, 3, 'tonal arcs: berry mass + fill + ring (v13: no pip); v19: stone mass plate is lines, no arc');
+  assert.equal(on.calls.lineTo - off.calls.lineTo, 9, 'stone square traced twice (fill + ring) + v19 stone plate traced once');
+  assert.equal(on.calls.closePath - off.calls.closePath, 3, 'stone square closed twice (fill + ring) + v19 plate closed once');
   assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node (v9 retired the berry outer ring)');
   assert.equal(on.calls.fill, off.calls.fill + 2, 'v9 berry mass + v16 stone mass are the extra fills (v13 retired the pip fill)');
 });
@@ -708,11 +708,13 @@ test('G6 node dots v16: stone gets a patch-mass underlay (tonal only)', () => {
   const on = makeStubCtx();
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
   // Plain stone is a circle dot (1 arc); tonal stone is a square
-  // path (0 arcs) plus the mass disc (1 arc) — arc counts match,
-  // and the mass is the one extra fill.
+  // path (0 arcs) plus the v19 mass PLATE (lines, 0 arcs) — the
+  // mass is the one extra fill, traced as a square.
   assert.equal(off.calls.arc, 1, 'plain pass: one stone circle dot arc');
-  assert.equal(on.calls.arc, 1, 'tonal arcs: exactly the stone mass disc (the square itself is lines)');
+  assert.equal(on.calls.arc, 0, 'v19 tonal arcs: none — stone dot, ring and mass plate are all square paths');
   assert.equal(on.calls.fill, off.calls.fill + 1, 'tonal adds exactly the stone mass fill');
+  assert.equal(on.calls.lineTo - off.calls.lineTo, 9, 'v19: stone plate + dot + ring = three square traces');
+  assert.equal(on.calls.closePath - off.calls.closePath, 3, 'v19: three square traces, three closes');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
