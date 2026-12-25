@@ -24,7 +24,9 @@ import {
   MM_FOREST_MASS,
   forestMassRadius,
   MM_FOREST_CANOPY,
+  MM_FOREST_CANOPY_MULT,
   forestCanopyRadius,
+  forestClusterFills,
   MM_MIN_FOREST_MASS_R,
   MM_LAND,
   MM_LAND_DIM,
@@ -645,7 +647,7 @@ test('G6 node dots v15: forest canopy core over the mass (tonal only)', () => {
     assert.equal(forestCanopyRadius(k, 4, 0.54, true), 0, `kind ${k} gets no canopy`);
   }
   const treeR = nodeDotRadiusFor(0, 4, 0.54, true);
-  assert.ok(near(forestCanopyRadius(0, 4, 0.54, true), treeR * 1.15), 'canopy radius x1.15 the tree diamond');
+  assert.ok(near(forestCanopyRadius(0, 4, 0.54, true), Math.min(treeR * MM_FOREST_CANOPY_MULT, forestMassRadius(0, 4, 0.54, true) * 0.85)), 'canopy radius = min(x2.2 the tree diamond, 0.85 of the mass) — v21 (was x1.15 in v15)');
   assert.ok(forestCanopyRadius(0, 4, 0.54, true) < forestMassRadius(0, 4, 0.54, true), 'canopy sits inside the mass (dark rim survives)');
   // Two-tone separation: canopy is lighter than the mass and
   // differs from every land colour it can sit on.
@@ -760,6 +762,47 @@ test('G6 node dots v16: stone gets a patch-mass underlay (tonal only)', () => {
   assert.equal(on.calls.fill, off.calls.fill + 1, 'tonal adds exactly the stone mass fill');
   assert.equal(on.calls.lineTo - off.calls.lineTo, 9, 'v19: stone plate + dot + ring = three square traces');
   assert.equal(on.calls.closePath - off.calls.closePath, 3, 'v19: three square traces, three closes');
+});
+
+test('G6 node dots v21: canopy carries the forest mark + cluster fill (tonal only)', () => {
+  // Live #1157: a real 7-tree grove on the confirmed v20 build
+  // scored forest 2/10, isolated 1/10 — "tiny dark-green blob,
+  // easily missed". Raster probe of the real renderMinimap
+  // (Tiny geometry): forest paints solid but the canopy was
+  // only 6.4% of forest px; 77% was the darkest mass, so the
+  // mark reads as darkness/shadow, not forest. v21: canopy
+  // radius x2.2 capped at 0.85 of the mass + canopy cluster
+  // fills for 3+ linked trees.
+  assert.ok(MM_FOREST_CANOPY_MULT >= 2.2, 'v21: canopy factor at least x2.2');
+  assert.ok(forestCanopyRadius(0, 4, 0.4542, true) >= 5.0, 'v21: canopy radius >= 5 px at live Tiny scale (was 2.69)');
+  assert.ok(forestCanopyRadius(0, 4, 0.4542, true) < forestMassRadius(0, 4, 0.4542, true), 'v21: dark rim survives at live scale');
+  assert.ok(forestCanopyRadius(0, 4, 2.0, true) < forestMassRadius(0, 4, 2.0, true), 'v21: dark rim survives at large scale (cap governs)');
+  // Cluster grouping: 3 linked trees earn one fill; a pair and a
+  // lone tree earn none; far trees form their own cluster.
+  const pts = [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 0, y: 2 }, { x: 100, y: 100 }];
+  const fills = forestClusterFills(pts, 12);
+  assert.equal(fills.length, 1, 'v21: one fill for the linked trio');
+  assert.ok(fills[0].r > 0, 'v21: fill reaches the farthest tree');
+  assert.equal(forestClusterFills(pts.slice(0, 2), 12).length, 0, 'v21: no fill for a pair');
+  // Render-level: 3 linked trees in tonal add exactly one canopy
+  // cluster-fill arc over a lone-tree render scaled per tree —
+  // counted directly: 3 trees tonal = 3 mass + 3 canopy + 1 fill
+  // arcs; plain = 3 dot arcs and no fills.
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [
+    { x: 0, y: 0, kind: 0, amount: 100 },
+    { x: 4, y: 0, kind: 0, amount: 100 },
+    { x: 0, y: 4, kind: 0, amount: 100 },
+  ];
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  assert.equal(off.calls.arc, 3, 'plain pass: three tree dot arcs');
+  assert.equal(on.calls.arc, 7, 'v21 tonal arcs: 3 mass + 3 canopy + 1 cluster fill');
+  const two = makeStubCtx();
+  renderMinimap(two, g, emptyState({ nodes: nodes.slice(0, 2), tonal: true }));
+  assert.equal(two.calls.arc, 4, 'v21: a pair gets mass + canopy only, no cluster fill');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {

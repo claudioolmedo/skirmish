@@ -564,9 +564,44 @@ export function forestMassRadius(kind, cellSize, scale, tonal) {
 // (two-tone body survives) and still distinct from the vivid
 // diamond on top (#4caf50, hue ~122°, lum ~147).
 export const MM_FOREST_CANOPY = '#2f7d4f';
+// G6 v21 (bot-loop #1157): live #1157 finally found a real grove
+// (7 trees SE of base) on the confirmed v20 build — and scored
+// the forest 2/10, isolated trees 1/10: the grove read as "a tiny
+// dark-green blob ~15 px wide, easily missed". The raster probe
+// of the REAL renderMinimap (Tiny geometry, 7-tree contiguous
+// cluster + grove of 3 + lone tree, all-visible fog) closes the
+// diagnosis: the blob IS painted and solid (481 forest px), but
+// the v15/v20 canopy covers only 6.4% of it — 77% of every forest
+// mark is the darkest mass (#17351f, lum 45), so at CSS size the
+// mark's message is DARKNESS, which the eye files as shadow/fog,
+// not as forest. The hue channel v20 bought is buried under a
+// 2.69 px core inside a 6 px dark disc. v21 inverts the ratio in
+// the tonal pass only: (a) the canopy radius factor rises
+// x1.15 -> x2.2 of the tree diamond, capped at 0.85 of the mass
+// radius so the dark rim survives at every scale (at the live
+// Tiny scale: canopy r 2.69 -> 5.10 px against the 6.0 px mass
+// floor); (b) clusters of 3+ trees linked within one mass
+// diameter gain a canopy CLUSTER FILL (the berry v11 mechanism,
+// reused): a canopy disc at the cluster centroid reaching its
+// farthest tree + one canopy radius, painted after every
+// underlay (the v12 order), so a grove's interior is canopy, not
+// a dark pool with vivid specks. Probe after (same scene):
+// forest px 481 -> 502, canopy share 6.4% -> 72.7% (mass px
+// 371 -> 58 — the dark survives as the rim), cluster bbox
+// unchanged (the mass still bounds the mark). Factor x2.1,
+// mass colour, gating and the plain (LOW) pass are unchanged.
+export const MM_FOREST_CANOPY_MULT = 2.2;
 export function forestCanopyRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 0) return 0;
-  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 1.15;
+  return Math.min(
+    nodeDotRadiusFor(kind, cellSize, scale, tonal) * MM_FOREST_CANOPY_MULT,
+    forestMassRadius(kind, cellSize, scale, tonal) * 0.85,
+  );
+}
+export function forestClusterFills(points, linkDist) {
+  // Same grouping math as berryClusterFills (v11): trees linked
+  // within linkDist form a cluster; 3+ earn a centroid fill.
+  return berryClusterFills(points, linkDist);
 }
 export function nodeDotRadiusFor(kind, cellSize, scale, tonal) {
   let r = nodeDotRadius(cellSize, scale, tonal);
@@ -809,6 +844,29 @@ export function renderMinimap(ctx, g, state) {
       for (const f of berryClusterFills(berryPts, berryLink)) {
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // G6 v21: forest-cluster canopy fills (see the v21 note at
+    // MM_FOREST_CANOPY) — same slot in the v12 order as the berry
+    // fills: after every underlay, before every dot.
+    const treePts = [];
+    let treeLink = 0;
+    let treeCanopyR = 0;
+    for (const n of state.nodes || []) {
+      if (n.amount <= 0 || n.kind !== 0) continue;
+      const massR = forestMassRadius(n.kind, cellSize, g.scale, state.tonal);
+      if (massR <= 0) continue;
+      treeLink = massR * 2;
+      treeCanopyR = forestCanopyRadius(n.kind, cellSize, g.scale, state.tonal);
+      const [mx, my] = worldToMinimap(g, n.x, n.y);
+      treePts.push({ x: mx, y: my });
+    }
+    if (treePts.length >= 3) {
+      ctx.fillStyle = MM_FOREST_CANOPY;
+      for (const f of forestClusterFills(treePts, treeLink)) {
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r + treeCanopyR, 0, Math.PI * 2);
         ctx.fill();
       }
     }
