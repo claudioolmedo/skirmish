@@ -185,7 +185,7 @@ export function mmToneHash(gx, gy, salt) {
   return (h >>> 0) / 4294967296;
 }
 const mmToneCache = new Map();
-export function mmToneColor(hex, gx, gy) {
+export function mmToneIndex(gx, gy) {
   // Patch-dominant index (run #1129, see MM_TONE_FACTORS note):
   // the 4x4 block picks the factor; fine grain nudges only at
   // its extremes so patches stay coherent at minimap scale.
@@ -193,6 +193,10 @@ export function mmToneColor(hex, gx, gy) {
   const fine = mmToneHash(gx, gy, 5);
   if (fine > 0.96 && idx < 3) idx += 1;
   else if (fine < 0.04 && idx > 0) idx -= 1;
+  return idx;
+}
+export function mmToneColor(hex, gx, gy) {
+  const idx = mmToneIndex(gx, gy);
   const key = `${hex}|${idx}`;
   let out = mmToneCache.get(key);
   if (out) return out;
@@ -203,6 +207,42 @@ export function mmToneColor(hex, gx, gy) {
   const b = Math.min(255, Math.round((n & 255) * f));
   out = `rgb(${r},${gg},${b})`;
   mmToneCache.set(key, out);
+  return out;
+}
+// G6 elevation legibility (bot-loop #1159, v23): live #1158 scored
+// minimap terrain/elevation 5/10 ("elevation edges barely register").
+// Diagnosis before touching (palette math): the MM_LAND luminance
+// steps between adjacent elevation levels are only ~x1.08, but the
+// tonal pass multiplies luminance by up to x1.20 / x0.80 — a ratio of
+// x1.5 between neighbouring patches — so the tonal mosaic completely
+// swamps the elevation ramp: a level-0 patch at factor 1.20 is
+// BRIGHTER than a level-4 patch at factor 0.80, and height is
+// unreadable wherever tone and elevation disagree. Land cells
+// therefore take a different tone channel: the patch factor drives
+// CHROMA (saturation around the cell's own luminance, x0.72..x1.28)
+// plus a compressed luminance nudge in [0.97, 1.03] whose worst-case
+// ratio (1.03/0.97 = 1.062) stays below the smallest elevation step
+// (LAND[1]/LAND[0] = 1.077) — so toned luminance ordering by
+// elevation is guaranteed at every patch boundary, while the mosaic
+// still reads, now by saturation. Same patch index as mmToneColor,
+// same FULL/DIM relationship (the factor is per-cell, not per-level),
+// shroud never toned, plain (LOW) pass byte-identical. Non-land
+// terrain keeps mmToneColor exactly. Pinned by mmtonal.test.mjs.
+const mmLandToneCache = new Map();
+export function mmLandToneColor(hex, gx, gy) {
+  const idx = mmToneIndex(gx, gy);
+  const key = `${hex}|L${idx}`;
+  let out = mmLandToneCache.get(key);
+  if (out) return out;
+  const f = MM_TONE_FACTORS[idx];
+  const cf = 1 + (f - 1) * 1.4; // chroma scale 0.72 .. 1.28
+  const lf = 1 + (f - 1) * 0.15; // luminance nudge 0.97 .. 1.03
+  const n = parseInt(hex.slice(1), 16);
+  const r0 = (n >> 16) & 255, g0 = (n >> 8) & 255, b0 = n & 255;
+  const grey = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
+  const ch = (c) => Math.max(0, Math.min(255, Math.round((grey + (c - grey) * cf) * lf)));
+  out = `rgb(${ch(r0)},${ch(g0)},${ch(b0)})`;
+  mmLandToneCache.set(key, out);
   return out;
 }
 // G6 node-dot legibility (bot-loop #1137): at native minimap size a
@@ -740,6 +780,7 @@ export function renderMinimap(ctx, g, state) {
           const i = gy * gridW + gx;
           const f = state.fog[i];
           let col;
+          let isLand = false;
           if (f === 0) col = SHROUD_COLOR;
           else if (state.terrain[i] === 1) col = f === 2 ? MM_WATER : MM_WATER_DIM;
           else if (state.terrain[i] === 2) col = f === 2 ? MM_SHALLOWS : MM_SHALLOWS_DIM;
@@ -753,10 +794,15 @@ export function renderMinimap(ctx, g, state) {
           else {
             const h = Math.min(4, (state.heights && state.heights[i]) || 0);
             col = f === 2 ? MM_LAND[h] : MM_LAND_DIM[h];
+            isLand = true;
           }
           // G6: per-cell tonal variation, same factor for FULL and
-          // DIM of a cell; shroud (f === 0) is never toned.
-          ctx.fillStyle = state.tonal && f !== 0 ? mmToneColor(col, gx, gy) : col;
+          // DIM of a cell; shroud (f === 0) is never toned. Land uses
+          // the elevation-safe chroma tone (v23, mmLandToneColor);
+          // every other terrain keeps the luminance tone.
+          ctx.fillStyle = state.tonal && f !== 0
+            ? (isLand ? mmLandToneColor(col, gx, gy) : mmToneColor(col, gx, gy))
+            : col;
           ctx.fillRect(gx, gy, 1, 1);
           terrainCells += 1;
         }

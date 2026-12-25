@@ -25,6 +25,7 @@ import {
   renderMinimap,
   mmToneHash,
   mmToneColor,
+  mmLandToneColor,
   MM_TONE_FACTORS,
   MM_LAND,
   MM_LAND_DIM,
@@ -86,11 +87,24 @@ test('tone factors are bounded and centred on 1', () => {
 });
 
 test('tone spread is wide enough to read at minimap scale (run #1121)', () => {
+  // v23 (run #1159) supersedes the land reading of this pin: land
+  // tone is chroma-driven so elevation luminance ordering survives
+  // (see the v23 pin below), so for land the readable spread is
+  // measured on the CHROMA channel; non-land terrain keeps the
+  // luminance tone and keeps the original luminance-spread pin.
   const g = createMinimap({ worldHalf: H, ...MM });
+  const chroma = (s) => {
+    const m = s.match(/\d+(\.\d+)?/g).map(Number);
+    return Math.max(...m) - Math.min(...m);
+  };
   const ctx = makeCtx(); renderMinimap(ctx, g, terrainState({ tonal: true }));
-  const lums = ctx.fills.map((f) => lum(f.style));
+  const chromas = ctx.fills.map((f) => chroma(f.style));
+  const cSpread = Math.max(...chromas) / Math.min(...chromas);
+  assert.ok(cSpread >= 1.30, `land tone chroma spread ${cSpread}`);
+  const w = makeCtx(); renderMinimap(w, g, terrainState({ tonal: true, tag: 1 }));
+  const lums = w.fills.map((f) => lum(f.style));
   const spread = Math.max(...lums) / Math.min(...lums);
-  assert.ok(spread >= 1.30, `land tone luminance spread ${spread}`);
+  assert.ok(spread >= 1.30, `water tone luminance spread ${spread}`);
 });
 
 test('tonal OFF renders the flat palette exactly (pre-G6 behaviour)', () => {
@@ -136,6 +150,54 @@ test('tonal ON: shroud is never toned and water tones too', () => {
 
 test('mmToneColor is stable per (colour, cell)', () => {
   assert.equal(mmToneColor('#4d783c', 7, 11), mmToneColor('#4d783c', 7, 11));
+});
+
+// v23 (run #1159): land tone must never break elevation ordering.
+// The luminance tone's x1.5 patch-to-patch ratio swamped the ~x1.08
+// MM_LAND steps (probe: all 4 level boundaries overlapped). The land
+// tone is chroma-driven with a compressed luminance nudge, so across
+// a wide cell grid the toned luminance ranges of adjacent levels
+// must stay strictly ordered, FULL and DIM, while the mosaic still
+// varies (more than one chroma value per level).
+test('land tone preserves elevation luminance ordering (v23)', () => {
+  const lumOf = (s) => {
+    const m = s.match(/\d+(\.\d+)?/g).map(Number);
+    return 0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2];
+  };
+  const chromaOf = (s) => {
+    const m = s.match(/\d+(\.\d+)?/g).map(Number);
+    return Math.max(...m) - Math.min(...m);
+  };
+  for (const ramp of [MM_LAND, MM_LAND_DIM]) {
+    let prevMax = -Infinity;
+    for (let lvl = 0; lvl < ramp.length; lvl++) {
+      let lo = Infinity, hi = -Infinity;
+      const chromas = new Set();
+      for (let gy = 0; gy < 64; gy++) {
+        for (let gx = 0; gx < 64; gx++) {
+          const c = mmLandToneColor(ramp[lvl], gx, gy);
+          const L = lumOf(c);
+          lo = Math.min(lo, L); hi = Math.max(hi, L);
+          chromas.add(chromaOf(c));
+        }
+      }
+      assert.ok(lo > prevMax, `level ${lvl} toned min ${lo.toFixed(2)} must exceed previous level max ${prevMax.toFixed(2)}`);
+      assert.ok(chromas.size >= 3, `level ${lvl} mosaic chroma variety ${chromas.size}`);
+      prevMax = hi;
+    }
+  }
+  // And the render path really uses it: a tonal land scene at mixed
+  // heights paints no colour outside the land-tone family.
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const st = terrainState({ tonal: true });
+  for (let i = 0; i < st.heights.length; i++) st.heights[i] = i % 5;
+  const ctx = makeCtx(); renderMinimap(ctx, g, st);
+  const allowed = new Set();
+  for (const hex of MM_LAND) {
+    for (let gy = 0; gy < 50; gy++) for (let gx = 0; gx < 50; gx++) allowed.add(mmLandToneColor(hex, gx, gy));
+  }
+  assert.ok(ctx.fills.length > 0);
+  for (const f of ctx.fills) assert.ok(allowed.has(f.style), `land fill ${f.style} not from mmLandToneColor`);
 });
 
 test('tone is patch-dominant: a 4x4 block is (nearly) one tone (run #1129)', () => {
