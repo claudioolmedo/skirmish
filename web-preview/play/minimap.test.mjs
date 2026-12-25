@@ -25,6 +25,9 @@ import {
   forestMassRadius,
   MM_FOREST_CANOPY,
   forestCanopyRadius,
+  MM_MIN_FOREST_MASS_R,
+  MM_LAND,
+  MM_LAND_DIM,
   MM_BERRY_RING,
   nodeRingColor,
   MM_MIN_NODE_R,
@@ -392,7 +395,10 @@ test('G6 node dots v5: forest mass underlay for trees in the tonal pass only', (
     assert.equal(forestMassRadius(k, 4, 0.54, true), 0, `kind ${k} gets no mass`);
   }
   const treeR = nodeDotRadiusFor(0, 4, 0.54, true);
-  assert.ok(near(forestMassRadius(0, 4, 0.54, true), treeR * 2.1), 'mass radius x2.1 the tree diamond');
+  // v20 (#1156): at this geometry x2.1 computes below the absolute
+  // floor, so the floor governs; at a larger scale x2.1 governs.
+  assert.ok(near(forestMassRadius(0, 4, 0.54, true), Math.max(treeR * 2.1, MM_MIN_FOREST_MASS_R)), 'mass radius = max(x2.1 the tree diamond, v20 floor)');
+  assert.ok(near(forestMassRadius(0, 4, 2.0, true), nodeDotRadiusFor(0, 4, 2.0, true) * 2.1), 'above the floor the x2.1 factor governs');
   // The mass colour must be darker than every land colour it can
   // sit on (dark-on-light is the channel): check luminance against
   // the darkest FULL and DIM land entries.
@@ -669,6 +675,45 @@ test('G6 node dots v15: forest canopy core over the mass (tonal only)', () => {
   assert.equal(off.calls.arc, 1, 'plain pass: one tree dot arc');
   assert.equal(ctx.calls.arc, 2, 'tonal arcs: mass + canopy for one tree');
   assert.equal(ctx.calls.fill, off.calls.fill + 2, 'tonal adds mass + canopy fills for one tree');
+});
+
+test('G6 node dots v20: forest mass floor + canopy hue out of the land family (tonal only)', () => {
+  // Live #1155 forest 6/10 (weakest type); live #1156 forest 1/10 —
+  // 3 lone trees near the base invisible on the minimap. Diagnosis
+  // (probe of the real renderMinimap): the mass paints and is the
+  // darkest colour on the map, but at live scale it computes to
+  // ~4.9 px backing (~2.5 px CSS) and the v15 canopy sat inside
+  // the land luminance/hue family. v20: absolute mass floor +
+  // canopy hue channel.
+  const hue = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (d === 0) return 0;
+    if (mx === r) return 60 * (((g - b) / d) % 6);
+    if (mx === g) return 60 * ((b - r) / d + 2);
+    return 60 * ((r - g) / d + 4);
+  };
+  const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  // Floor: at the test geometry the unfloored radius is ~4.9 px.
+  assert.ok(MM_MIN_FOREST_MASS_R >= 6.0, 'v20: forest mass floor at least 6 px');
+  assert.equal(forestMassRadius(0, 4, 0.54, true), MM_MIN_FOREST_MASS_R, 'v20: floor governs at small scale');
+  assert.equal(forestMassRadius(0, 4, 0.54, false), 0, 'v20: no mass in the plain pass');
+  // Canopy hue: at least 30 degrees clear of EVERY land colour,
+  // FULL and DIM (tone factors scale RGB and never move hue, so
+  // this separation holds at every tone step).
+  const canopyHue = hue(MM_FOREST_CANOPY);
+  for (const hex of [...MM_LAND, ...MM_LAND_DIM]) {
+    assert.ok(hueDist(canopyHue, hue(hex)) >= 30, `v20: canopy hue ${canopyHue.toFixed(0)}deg is 30deg+ clear of land ${hex} (${hue(hex).toFixed(0)}deg)`);
+  }
+  // Two-tone body survives: canopy still lighter than the mass and
+  // distinct from the vivid diamond on top.
+  const lum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  };
+  assert.ok(lum(MM_FOREST_CANOPY) > lum(MM_FOREST_MASS), 'v20: canopy still lighter than the mass');
+  assert.ok(hueDist(canopyHue, hue(nodeDotColor(0, true))) >= 15, 'v20: canopy hue distinct from the vivid diamond');
 });
 
 test('G6 node dots v16: stone gets a patch-mass underlay (tonal only)', () => {
