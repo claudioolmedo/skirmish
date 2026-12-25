@@ -415,6 +415,30 @@ export function berryOuterRingRadius(kind, tonal, r) {
 // order as gold's x2.1, whose body reads — so a visible slate
 // rim surrounds each square and discs merge into one patch
 // body. Colour, gating and the plain (LOW) pass are unchanged.
+// G6 node-dot v19 (bot-loop #1155): live #1154 reconfirmed the
+// v18 body STILL not visible (stone 4/10), so this run diagnosed
+// the pipeline BEFORE touching a factor, as the #1154 queue
+// demanded: (1) code read — Pass A paints the stone mass disc
+// before every dot, the caller passes tonal = Q.groundDetail
+// (true at Medium/High), nodes are fog-filtered only by explored,
+// kind 3 is StoneMine's sim tag; (2) served files — app.js and
+// minimap.js md5s on the live site equal origin/main; (3) a
+// software-raster probe of the REAL renderMinimap (Tiny geometry,
+// 5-node stone cluster, all-visible fog) paints 284 slate pixels:
+// the disc IS on the canvas, a rim at +7..+11 px from a node's
+// centre, land again at +14 px. The paint is not missing — at
+// the ~220x124 CSS display size (440x248 backing, 2x supersample)
+// the achromatic slate disc reads as shadow/anti-aliasing around
+// the squares, while gold's and berries' bodies read by HUE.
+// v19 therefore changes the stone mass CHANNEL from a disc to a
+// SQUARE PLATE — stone's own shape identity since v6: an
+// axis-aligned slate plate of half-extent stoneMassRadius
+// behind each square. A plate's straight edges and corners
+// cannot be read as a soft shadow, neighbouring plates merge
+// into one solid patch block (centres sit ~2 px apart), and the
+// geometry is strictly larger than the disc it replaces (area
+// 4r^2 vs pi r^2). Colour, factor, gating and the plain (LOW)
+// pass are unchanged.
 export const MM_STONE_MASS = '#79828e';
 export const MM_STONE_MASS_MULT = 2.2;
 export function stoneMassRadius(kind, cellSize, scale, tonal) {
@@ -716,11 +740,18 @@ export function renderMinimap(ctx, g, state) {
     // G6 v16: stone-patch mass underlay (tonal pass only) — see
     // MM_STONE_MASS note. Painted in Pass A like the other
     // masses, so cluster fills and all dots stay on top of it.
+    // G6 v19: the underlay is a SQUARE PLATE, not a disc (see
+    // the v19 note at MM_STONE_MASS) — traced with the same
+    // moveTo/lineTo square path as the stone dot itself.
     const stoneMassR = stoneMassRadius(n.kind, cellSize, g.scale, state.tonal);
     if (stoneMassR > 0) {
       ctx.fillStyle = MM_STONE_MASS;
       ctx.beginPath();
-      ctx.arc(mx, my, stoneMassR, 0, Math.PI * 2);
+      ctx.moveTo(mx - stoneMassR, my - stoneMassR);
+      ctx.lineTo(mx + stoneMassR, my - stoneMassR);
+      ctx.lineTo(mx + stoneMassR, my + stoneMassR);
+      ctx.lineTo(mx - stoneMassR, my + stoneMassR);
+      ctx.closePath();
       ctx.fill();
     }
   }
