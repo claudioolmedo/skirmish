@@ -40,6 +40,7 @@ import {
   MM_MIN_GOLD_R,
   goldMassRadius,
   MM_STONE_MASS,
+  MM_STONE_MASS_MULT,
   stoneMassRadius,
 } from './minimap.js';
 
@@ -677,7 +678,8 @@ test('G6 node dots v16: stone gets a patch-mass underlay (tonal only)', () => {
   // sat on bare land with only its hairline ring.
   const r = nodeDotRadiusFor(3, 4, 0.54, true);
   assert.equal(r, MM_MIN_STONE_R, 'stone square floored at MM_MIN_STONE_R');
-  assert.ok(near(stoneMassRadius(3, 4, 0.54, true), r * 1.5), 'v16: stone mass is x1.5 the square half-extent');
+  assert.ok(near(stoneMassRadius(3, 4, 0.54, true), r * MM_STONE_MASS_MULT), 'v18: stone mass is xMM_STONE_MASS_MULT the square half-extent');
+  assert.ok(MM_STONE_MASS_MULT >= 2.2, 'v18: mass factor at gold-body order (x2.1+) so a slate rim clears the square');
   assert.ok(stoneMassRadius(3, 4, 0.54, true) > r * Math.SQRT2, 'v16: mass disc backs the whole square, corners included');
   assert.equal(stoneMassRadius(3, 4, 0.54, false), 0, 'no stone mass in the plain pass');
   for (const k of [0, 1, 2, 4, 5]) {
