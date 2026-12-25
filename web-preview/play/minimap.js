@@ -346,6 +346,50 @@ export function berryMassRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 1) return 0;
   return nodeDotRadiusFor(kind, cellSize, scale, tonal) * MM_BERRY_MASS_MULT;
 }
+// G6 node-dot v11 (bot-loop #1147): v10 was measured live with the
+// geometry pinned (#1147, enlarged crops): the patch spans ~17x12 px
+// with a dark centre hole ~7-8x6 px, dot centres ~2-3 px apart and a
+// pink ring ~4-5 px thick. The bushes form a ring/arc whose centre
+// sits farther from every bush than any disc radius can reach —
+// widening the discs (v9 x1.7, v10 x2.4) only thickens the ring.
+// v11 therefore fills the CENTRE of a berry cluster instead: berry
+// nodes linked within one mass diameter are grouped, and a cluster
+// of 3+ first paints a disc at its centroid reaching out to its
+// farthest bush, so the union with the per-bush mass discs is one
+// solid patch body. Single bushes and pairs draw exactly as v10.
+// Tonal pass only; plain (LOW) pass unchanged.
+export function berryClusterFills(points, linkDist) {
+  const n = points.length;
+  const parent = points.map((_, i) => i);
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const dx = points[i].x - points[j].x;
+      const dy = points[i].y - points[j].y;
+      if (dx * dx + dy * dy <= linkDist * linkDist) {
+        const a = find(i); const b = find(j);
+        if (a !== b) parent[a] = b;
+      }
+    }
+  }
+  const groups = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(points[i]);
+  }
+  const fills = [];
+  for (const g of groups.values()) {
+    if (g.length < 3) continue;
+    let cx = 0; let cy = 0;
+    for (const p of g) { cx += p.x; cy += p.y; }
+    cx /= g.length; cy /= g.length;
+    let r = 0;
+    for (const p of g) r = Math.max(r, Math.hypot(p.x - cx, p.y - cy));
+    fills.push({ x: cx, y: cy, r });
+  }
+  return fills;
+}
 // G6 node-dot v5 (bot-loop #1140): v4's live read scored tree
 // legibility 4/10 — the forest read as a speckled green mass and
 // the individual diamond shape did not survive at native size.
@@ -509,6 +553,29 @@ export function renderMinimap(ctx, g, state) {
         const wx = -H + (gx + 0.5) * cellSize;
         const wy = -H + (gy + 0.5) * cellSize;
         drawDiamond(ctx, g, wx, wy, cellSize / 2, OBSTACLE_COLOR);
+      }
+    }
+  }
+
+  // G6 v11: berry-cluster centre fills (tonal pass only) — painted
+  // before every per-bush mass disc so the patch centre closes.
+  if (state.tonal) {
+    const berryPts = [];
+    let berryLink = 0;
+    for (const n of state.nodes || []) {
+      if (n.amount <= 0 || n.kind !== 1) continue;
+      const massR = berryMassRadius(n.kind, cellSize, g.scale, state.tonal);
+      if (massR <= 0) continue;
+      berryLink = massR * 2;
+      const [mx, my] = worldToMinimap(g, n.x, n.y);
+      berryPts.push({ x: mx, y: my });
+    }
+    if (berryPts.length >= 3) {
+      ctx.fillStyle = MM_BERRY_MASS;
+      for (const f of berryClusterFills(berryPts, berryLink)) {
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
