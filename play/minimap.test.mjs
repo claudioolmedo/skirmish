@@ -23,6 +23,8 @@ import {
   nodeDotShape,
   MM_FOREST_MASS,
   forestMassRadius,
+  MM_FOREST_CANOPY,
+  forestCanopyRadius,
   MM_BERRY_RING,
   nodeRingColor,
   MM_MIN_NODE_R,
@@ -370,13 +372,14 @@ test('G6 node dots v4: trees draw as diamonds in the tonal pass only; other kind
   assert.equal(off.calls.arc, 2, 'plain pass: two circle dots');
   // Tonal: gold = fill arc + ring arc (2 arcs); tree = diamond paths
   // (fill + ring), i.e. 4 lineTo per trace x2 traces, no tree arc.
-  assert.equal(on.calls.arc, 4, 'tonal pass: gold mass + dot arcs (mass + fill + ring) + tree forest-mass arc (v5/v14)');
+  assert.equal(on.calls.arc, 5, 'tonal pass: gold mass + dot arcs (mass + fill + ring) + tree forest-mass + canopy arcs (v5/v14/v15)');
   assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'tree diamond traced twice (fill + ring): 3 lineTo per trace');
   assert.equal(on.calls.closePath - off.calls.closePath, 2, 'tree diamond closed twice (fill + ring)');
   // v5 (#1140): the tonal pass adds exactly one forest-mass fill
   // for the live tree node (see the v5 test below); v14 adds one
-  // gold-mass fill for the live gold node.
-  assert.equal(on.calls.fill, off.calls.fill + 2, 'one forest-mass fill (v5) + one gold-mass fill (v14)');
+  // gold-mass fill for the live gold node; v15 adds one forest
+  // canopy fill for the live tree node.
+  assert.equal(on.calls.fill, off.calls.fill + 3, 'one forest-mass fill (v5) + one gold-mass fill (v14) + one forest canopy fill (v15)');
 });
 
 test('G6 node dots v5: forest mass underlay for trees in the tonal pass only', () => {
@@ -409,8 +412,8 @@ test('G6 node dots v5: forest mass underlay for trees in the tonal pass only', (
   // Tonal adds one forest-mass arc + fill for the one live tree
   // and (v14) one gold-mass arc + fill for the gold node; here
   // arcs: gold mass+fill+ring 3, tree mass 1, tree diamond 0 arcs.
-  assert.equal(on.calls.fill, off.calls.fill + 2, 'one forest-mass fill + one gold-mass fill (v14)');
-  assert.equal(on.calls.arc, 4, 'tonal arcs: gold mass + gold fill + gold ring + tree mass');
+  assert.equal(on.calls.fill, off.calls.fill + 3, 'one forest-mass fill + one canopy fill (v15) + one gold-mass fill (v14)');
+  assert.equal(on.calls.arc, 5, 'tonal arcs: gold mass + gold fill + gold ring + tree mass + tree canopy');
   assert.equal(off.calls.arc, 2, 'plain arcs: tree + gold circle fills');
 });
 
@@ -590,7 +593,7 @@ test('G6 node dots v12: berry cluster fill paints AFTER every forest-mass underl
   assert.ok(lastForest >= 0, 'forest mass painted');
   assert.ok(lastBerryMass > lastForest, 'cluster fill is the last mass fill, after all forest mass');
   // Arc totals unchanged from v11: 6 berries x4 + 1 fill + 1 tree mass arc (its diamond dot/ring use lines, not arcs).
-  assert.equal(ctx.calls.arc, 6 * 3 + 1 + 1, 'v12 order, v13 arc count (pip retired): per-bush mass/dot/ring + cluster fill + tree mass');
+  assert.equal(ctx.calls.arc, 6 * 3 + 1 + 2, 'v12 order, v13 arc count (pip retired): per-bush mass/dot/ring + cluster fill + tree mass + tree canopy (v15)');
   // Plain pass: no mass, no fill, order trivially dot-only.
   const off = makeStubCtx();
   renderMinimap(off, g, emptyState({ nodes }));
@@ -624,6 +627,45 @@ test('G6 node dots v14: gold gets a patch-mass underlay + dot floor (tonal only)
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
   assert.equal(off.calls.arc, 1, 'plain pass: one gold dot');
   assert.equal(on.calls.arc, 3, 'tonal arcs: gold mass + dot + ring');
+});
+
+test('G6 node dots v15: forest canopy core over the mass (tonal only)', () => {
+  // Canopy channel: only kind 0 (tree) and only when tonal.
+  assert.equal(forestCanopyRadius(0, 4, 0.54, false), 0, 'plain pass: no canopy');
+  for (let k = 1; k < NODE_COLORS.length; k++) {
+    assert.equal(forestCanopyRadius(k, 4, 0.54, true), 0, `kind ${k} gets no canopy`);
+  }
+  const treeR = nodeDotRadiusFor(0, 4, 0.54, true);
+  assert.ok(near(forestCanopyRadius(0, 4, 0.54, true), treeR * 1.15), 'canopy radius x1.15 the tree diamond');
+  assert.ok(forestCanopyRadius(0, 4, 0.54, true) < forestMassRadius(0, 4, 0.54, true), 'canopy sits inside the mass (dark rim survives)');
+  // Two-tone separation: canopy is lighter than the mass and
+  // differs from every land colour it can sit on.
+  const lum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  };
+  assert.ok(lum(MM_FOREST_CANOPY) > lum(MM_FOREST_MASS), 'canopy lighter than the mass');
+  assert.notEqual(MM_FOREST_CANOPY, MM_FOREST_MASS, 'canopy is not the mass colour');
+  assert.notEqual(MM_FOREST_CANOPY, nodeDotColor(0, true), 'canopy differs from the vivid diamond on top');
+  // Render-level + paint order: canopy fill comes after the mass
+  // fill for the same tree and before the diamond dot.
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [{ x: 0, y: 0, kind: 0, amount: 100 }];
+  const order = [];
+  const ctx = makeStubCtx();
+  const origFill = ctx.fill;
+  ctx.fill = () => { order.push(ctx.fillStyle); origFill(); };
+  renderMinimap(ctx, g, emptyState({ nodes, tonal: true }));
+  const massAt = order.indexOf(MM_FOREST_MASS);
+  const canopyAt = order.indexOf(MM_FOREST_CANOPY);
+  assert.ok(massAt >= 0 && canopyAt > massAt, 'canopy painted after the mass');
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  // Plain tree dot is one circle arc; tonal tree is mass arc +
+  // canopy arc + a diamond path (no dot arc) — net +1 arc, +2 fills.
+  assert.equal(off.calls.arc, 1, 'plain pass: one tree dot arc');
+  assert.equal(ctx.calls.arc, 2, 'tonal arcs: mass + canopy for one tree');
+  assert.equal(ctx.calls.fill, off.calls.fill + 2, 'tonal adds mass + canopy fills for one tree');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {

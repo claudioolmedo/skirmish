@@ -454,6 +454,21 @@ export function forestMassRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 0) return 0;
   return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 2.1;
 }
+// G6 v15 (bot-loop #1151): live #1150 scored the minimap forest
+// 6/10 — the weakest remaining type. The v5 dark mass body reads
+// as a FLAT dark patch that merges with the dim explored-land
+// greens around it: one tone, no interior. v15 gives the forest
+// body a second tone — a vivid canopy disc (MM_FOREST_CANOPY,
+// x1.15 the tree diamond) painted on top of each mass disc, under
+// the v4 diamond. The forest now reads dark-rim / vivid-core,
+// a pairing no flat terrain colour owns, and dense woods gain a
+// textured canopy interior instead of a black-green blob. Tonal
+// pass only; the plain (LOW) pass is byte-identical.
+export const MM_FOREST_CANOPY = '#2e6b34';
+export function forestCanopyRadius(kind, cellSize, scale, tonal) {
+  if (!tonal || kind !== 0) return 0;
+  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 1.15;
+}
 export function nodeDotRadiusFor(kind, cellSize, scale, tonal) {
   let r = nodeDotRadius(cellSize, scale, tonal);
   if (nodeDotShape(kind, tonal) === 'diamond') return r * 1.25;
@@ -628,6 +643,16 @@ export function renderMinimap(ctx, g, state) {
       ctx.beginPath();
       ctx.arc(mx, my, massR, 0, Math.PI * 2);
       ctx.fill();
+      // G6 v15: vivid canopy core on top of the mass (see
+      // MM_FOREST_CANOPY note) — still Pass A, so cluster fills
+      // and dots stay on top of it.
+      const canopyR = forestCanopyRadius(n.kind, cellSize, g.scale, state.tonal);
+      if (canopyR > 0) {
+        ctx.fillStyle = MM_FOREST_CANOPY;
+        ctx.beginPath();
+        ctx.arc(mx, my, canopyR, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     // G6 v9: berry-patch mass underlay (tonal pass only) — see
     // MM_BERRY_MASS note. Painted before the dot, like the forest.
