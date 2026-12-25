@@ -557,8 +557,42 @@ export function renderMinimap(ctx, g, state) {
     }
   }
 
+  // G6 v12 (bot-loop #1148): paint order is now underlays first,
+  // cluster fills second, dots last. In v11 the cluster fill was
+  // painted BEFORE the node loop, so a neighbouring tree's forest-
+  // mass disc (radius x2.1, dark green) painted later in that loop
+  // could overpaint the berry patch centre — live #1147/#1148 both
+  // still showed a dark residual hole (~4x5 px, then ~3 px) at the
+  // patch centre despite the v11 fill. Pass A below paints every
+  // mass underlay (forest + berry); the v11 cluster fills then go
+  // on top of ALL underlays; the dot pass paints on top of that.
+  // Same arcs, same colours — only the order changes. Tonal only;
+  // the plain (LOW) pass is byte-identical.
+  // Pass A: mass underlays only.
+  for (const n of state.nodes || []) {
+    if (n.amount <= 0) continue;
+    const [mx, my] = worldToMinimap(g, n.x, n.y);
+    // G6 v5: forest-mass underlay for tree nodes (tonal pass only).
+    const massR = forestMassRadius(n.kind, cellSize, g.scale, state.tonal);
+    if (massR > 0) {
+      ctx.fillStyle = MM_FOREST_MASS;
+      ctx.beginPath();
+      ctx.arc(mx, my, massR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // G6 v9: berry-patch mass underlay (tonal pass only) — see
+    // MM_BERRY_MASS note. Painted before the dot, like the forest.
+    const berryMassR = berryMassRadius(n.kind, cellSize, g.scale, state.tonal);
+    if (berryMassR > 0) {
+      ctx.fillStyle = MM_BERRY_MASS;
+      ctx.beginPath();
+      ctx.arc(mx, my, berryMassR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // G6 v11: berry-cluster centre fills (tonal pass only) — painted
-  // before every per-bush mass disc so the patch centre closes.
+  // after every mass underlay (v12) so the patch centre closes.
   if (state.tonal) {
     const berryPts = [];
     let berryLink = 0;
@@ -580,27 +614,11 @@ export function renderMinimap(ctx, g, state) {
     }
   }
 
-  // Resource nodes as colored dots.
+  // Resource nodes as colored dots (pass B: dots/rings/pips on top
+  // of every underlay and cluster fill — see the v12 note above).
   for (const n of state.nodes || []) {
     if (n.amount <= 0) continue;
     const [mx, my] = worldToMinimap(g, n.x, n.y);
-    // G6 v5: forest-mass underlay for tree nodes (tonal pass only).
-    const massR = forestMassRadius(n.kind, cellSize, g.scale, state.tonal);
-    if (massR > 0) {
-      ctx.fillStyle = MM_FOREST_MASS;
-      ctx.beginPath();
-      ctx.arc(mx, my, massR, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // G6 v9: berry-patch mass underlay (tonal pass only) — see
-    // MM_BERRY_MASS note. Painted before the dot, like the forest.
-    const berryMassR = berryMassRadius(n.kind, cellSize, g.scale, state.tonal);
-    if (berryMassR > 0) {
-      ctx.fillStyle = MM_BERRY_MASS;
-      ctx.beginPath();
-      ctx.arc(mx, my, berryMassR, 0, Math.PI * 2);
-      ctx.fill();
-    }
     const nodeR = nodeDotRadiusFor(n.kind, cellSize, g.scale, state.tonal);
     const shape = nodeDotShape(n.kind, state.tonal);
     const traceDot = () => {
