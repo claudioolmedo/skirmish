@@ -33,6 +33,7 @@ import {
   berryOuterRingRadius,
   MM_BERRY_MASS,
   berryMassRadius,
+  berryClusterFills,
 } from './minimap.js';
 
 // Sim constants (sim/src/grid.rs): world [-100, 100), 50x50 cells of 4.
@@ -520,6 +521,41 @@ test('G6 node dots v9/v10: berries get a vivid pink patch-mass underlay (tonal o
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
   assert.equal(off.calls.arc, 1, 'plain pass: one berry dot');
   assert.equal(on.calls.arc, 4, 'tonal arcs: berry mass + fill + ring + pip');
+});
+
+test('G6 node dots v11: berry cluster centre fill closes the ring hole (tonal only)', () => {
+  // A ring of bushes like the live patch (#1147: hole ~7-8 px wide
+  // at the centre of a ~17 px patch): one fill at the centroid,
+  // reaching the farthest bush, so the centre is covered.
+  const ring = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ring.push({ x: 50 + 6 * Math.cos(a), y: 50 + 6 * Math.sin(a) });
+  }
+  const fills = berryClusterFills(ring, 14.4);
+  assert.equal(fills.length, 1, 'one fill for one linked cluster');
+  assert.ok(near(fills[0].x, 50, 1e-6) && near(fills[0].y, 50, 1e-6), 'fill sits at the cluster centroid');
+  assert.ok(fills[0].r >= 6 - 1e-6, 'fill reaches the ring bushes (centre hole covered)');
+  // Pairs and singles never fill (v10 behaviour preserved).
+  assert.equal(berryClusterFills(ring.slice(0, 2), 14.4).length, 0, 'a pair gets no centre fill');
+  assert.equal(berryClusterFills([ring[0]], 14.4).length, 0, 'a single bush gets no centre fill');
+  // Two far-apart clusters fill independently.
+  const far = ring.map((p) => ({ x: p.x + 100, y: p.y }));
+  assert.equal(berryClusterFills([...ring, ...far], 14.4).length, 2, 'two clusters, two fills');
+  // Render-level: a 6-bush ring in tonal adds exactly one fill arc
+  // over the per-bush arcs; the plain pass adds none.
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    nodes.push({ x: 10 * Math.cos(a), y: 10 * Math.sin(a), kind: 1, amount: 125 });
+  }
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  const on = makeStubCtx();
+  renderMinimap(on, g, emptyState({ nodes, tonal: true }));
+  assert.equal(off.calls.arc, 6, 'plain pass: six berry dots, no fills');
+  assert.equal(on.calls.arc, 6 * 4 + 1, 'tonal arcs: per-bush mass/dot/ring/pip + one cluster fill');
 });
 
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
