@@ -406,10 +406,20 @@ export function berryOuterRingRadius(kind, tonal, r) {
 // still far below the near-white square (#eef1f5) on top, and
 // still distinct from forest green, gold amber and berry pink.
 // Radius, gating and the plain (LOW) pass are unchanged.
+// G6 node-dot v18 (bot-loop #1154): live #1153 reconfirmed the
+// v17 body 6/10 with NO slate body visible, while gold and
+// berries bodies read solidly in the same view. Diagnosis: at
+// x1.5 the disc radius (~6.75 px) barely passes the square's
+// corner diagonal (~6.36 px), so the body hides behind the
+// square itself. v18 raises the mass factor to x2.2 — the same
+// order as gold's x2.1, whose body reads — so a visible slate
+// rim surrounds each square and discs merge into one patch
+// body. Colour, gating and the plain (LOW) pass are unchanged.
 export const MM_STONE_MASS = '#79828e';
+export const MM_STONE_MASS_MULT = 2.2;
 export function stoneMassRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 3) return 0;
-  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 1.5;
+  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * MM_STONE_MASS_MULT;
 }
 export const MM_GOLD_MASS = '#9a7b12';
 export const MM_MIN_GOLD_R = 3.0;
