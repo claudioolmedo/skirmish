@@ -514,9 +514,34 @@ export function berryClusterFills(points, linkDist) {
 // centred on top marking the node itself. Other kinds get no
 // underlay; the plain (LOW) pass is byte-identical.
 export const MM_FOREST_MASS = '#17351f';
+// G6 v20 (bot-loop #1156): live #1155 scored the forest 6/10 (the
+// weakest type, in a view where stone had just been fixed to 8/10)
+// and live #1156 scored it 1/10 — the only trees in the explored
+// strip were 3 lone trees near the base and they were INVISIBLE:
+// "no forest mass visible anywhere explored". Diagnosis before
+// touching anything (code + palette math + a software-raster probe
+// of the REAL renderMinimap, Tiny geometry): (1) the mass IS
+// painted and IS the darkest thing on the map (lum 45 vs the
+// darkest toned land at 65) — dense blocks rasterize 88% solid;
+// the failure is SMALL groups: at the live Tiny scale the mass
+// radius computes to ~4.9 px on the 440x248 backing (~2.5 px at
+// CSS size), so a lone tree or a 3-tree grove is a speck whose
+// interior is mostly the v15 canopy — and (2) the canopy colour
+// #2e6b34 (lum 90, hue ~126°) sits INSIDE the toned land bands
+// (FULL 85-174, DIM 65-132; land hues ~95-105°), so the core of
+// every small forest mark is literally a land colour. v20 attacks
+// both, in the tonal pass only: (a) an ABSOLUTE FLOOR on the mass
+// radius (MM_MIN_FOREST_MASS_R = 6.0 px, the v7/v8/v14 floor
+// mechanism — probe at the live Tiny geometry, mass pixels
+// before -> after: lone tree 48 -> 92, 3-tree grove 76 -> 125,
+// sparse grove 216 -> 331, dense block 191 -> 273); (b) the
+// canopy takes the HUE channel out of the land family (see the
+// v20 note at MM_FOREST_CANOPY). Factor x2.1, mass colour, gating
+// and the plain (LOW) pass are unchanged.
+export const MM_MIN_FOREST_MASS_R = 6.0;
 export function forestMassRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 0) return 0;
-  return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 2.1;
+  return Math.max(nodeDotRadiusFor(kind, cellSize, scale, tonal) * 2.1, MM_MIN_FOREST_MASS_R);
 }
 // G6 v15 (bot-loop #1151): live #1150 scored the minimap forest
 // 6/10 — the weakest remaining type. The v5 dark mass body reads
@@ -528,7 +553,17 @@ export function forestMassRadius(kind, cellSize, scale, tonal) {
 // a pairing no flat terrain colour owns, and dense woods gain a
 // textured canopy interior instead of a black-green blob. Tonal
 // pass only; the plain (LOW) pass is byte-identical.
-export const MM_FOREST_CANOPY = '#2e6b34';
+// G6 v20 (bot-loop #1156): the v15 canopy #2e6b34 has hue ~126°
+// and luminance 90 — inside the toned land luminance bands and
+// only ~25° from the land hue family (~95-105°), so at native
+// size a small forest mark's core reads as plain terrain (see
+// the v20 diagnosis at MM_MIN_FOREST_MASS_R). The canopy moves
+// to a blue-green pine (#2f7d4f, hue ~145°, lum ~105): ~40°+
+// clear of every land hue at ANY tone factor (tone factors scale
+// RGB, they do not move hue), still lighter than the mass
+// (two-tone body survives) and still distinct from the vivid
+// diamond on top (#4caf50, hue ~122°, lum ~147).
+export const MM_FOREST_CANOPY = '#2f7d4f';
 export function forestCanopyRadius(kind, cellSize, scale, tonal) {
   if (!tonal || kind !== 0) return 0;
   return nodeDotRadiusFor(kind, cellSize, scale, tonal) * 1.15;
