@@ -422,8 +422,10 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, true), Math.max(base * 1.3, MM_MIN_NODE_R)), 'berry dot enlarged x1.3, floored by v7');
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain berry unchanged');
   assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, true), Math.max(base, MM_MIN_STONE_R)), 'stone square half-extent floored by v7, floor raised by v8');
-  // Berry ring channel: light halo in tonal, dark hairline elsewhere.
-  assert.equal(nodeRingColor(1, true), MM_BERRY_RING);
+  // Berry ring channel: v6 gave berries a light halo; v13 retired
+  // it (it merged into the pale centre band live) — dark hairline
+  // in both passes now.
+  assert.equal(nodeRingColor(1, true), MM_NODE_RING, 'v13: berry light halo retired');
   assert.equal(nodeRingColor(1, false), MM_NODE_RING);
   assert.equal(nodeRingColor(3, true), MM_NODE_RING, 'stone keeps the dark hairline');
   assert.notEqual(MM_BERRY_RING, MM_NODE_RING);
@@ -439,13 +441,14 @@ test('G6 node dots v6: stone squares and bigger light-ringed berries in the tona
   // Plain: two circle dots (2 fill arcs), no rings.
   assert.equal(off.calls.arc, 2, 'plain pass: two circle dots');
   // Tonal: stone = square paths (fill + ring: 3 lineTo + 1 closePath
-  // per trace); berries = v9 mass arc + fill arc + ring arc + centre
-  // pip arc (4 arcs; the v8 outer separator arc is retired).
-  assert.equal(on.calls.arc, 4, 'tonal arcs: berry mass + fill + ring + core');
+  // per trace); berries = v9 mass arc + fill arc + ring arc (3 arcs;
+  // the v8 outer separator arc was retired by v9 and the v8 centre
+  // pip by v13 — both near-white channels merged live).
+  assert.equal(on.calls.arc, 3, 'tonal arcs: berry mass + fill + ring (v13: no pip)');
   assert.equal(on.calls.lineTo - off.calls.lineTo, 6, 'stone square traced twice (fill + ring)');
   assert.equal(on.calls.closePath - off.calls.closePath, 2, 'stone square closed twice (fill + ring)');
   assert.equal(on.calls.stroke, off.calls.stroke + 2, 'one ring per live node (v9 retired the berry outer ring)');
-  assert.equal(on.calls.fill, off.calls.fill + 2, 'v9 berry mass + centre pip are the extra fills');
+  assert.equal(on.calls.fill, off.calls.fill + 1, 'v9 berry mass is the only extra fill (v13 retired the pip fill)');
 });
 
 test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal pass only', () => {
@@ -463,7 +466,7 @@ test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal
   assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain stone unchanged');
   assert.ok(near(nodeDotRadiusFor(1, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain berries unchanged');
   // Berry ring width: 2 px in tonal, 1 px everywhere else.
-  assert.equal(nodeRingWidth(1, true), 2);
+  assert.equal(nodeRingWidth(1, true), 1, 'v13: berry ring back to 1 px with the halo retired');
   assert.equal(nodeRingWidth(1, false), 1);
   assert.equal(nodeRingWidth(3, true), 1);
   assert.equal(nodeRingWidth(2, true), 1);
@@ -482,8 +485,8 @@ test('G6 node dots v7: stone + berries get an absolute minimum size in the tonal
   const origStroke = on.stroke;
   on.stroke = () => { widthsAtStroke.push(on.lineWidth); origStroke(); };
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
-  assert.ok(widthsAtStroke.includes(2), 'tonal berry ring drawn at 2 px');
-  assert.ok(widthsAtStroke.includes(1), 'tonal stone ring stays 1 px');
+  assert.ok(!widthsAtStroke.includes(2), 'v13: no 2 px ring remains (the berry halo width retired with the halo)');
+  assert.ok(widthsAtStroke.includes(1), 'tonal rings stay 1 px');
 });
 
 test('G6 node dots v8/v9: stone floor 4.5 px; berry centre pip kept, outer ring retired by v9 (tonal only)', () => {
@@ -493,7 +496,7 @@ test('G6 node dots v8/v9: stone floor 4.5 px; berry centre pip kept, outer ring 
   assert.ok(near(nodeDotRadiusFor(3, 4, 0.54, false), nodeDotRadius(4, 0.54, false)), 'plain stone unchanged');
   // Berry separation helpers: tonal berries only.
   const r = nodeDotRadiusFor(1, 4, 0.54, true);
-  assert.ok(near(berryCoreRadius(1, true, r), r * 0.38), 'berry core is 38% of the dot');
+  assert.equal(berryCoreRadius(1, true, r), 0, 'v13: berry centre pip retired (merged into the pale centre band live)');
   assert.equal(berryCoreRadius(1, false, r), 0, 'no core in the plain pass');
   assert.equal(berryCoreRadius(3, true, r), 0, 'no core for stone');
   assert.equal(berryOuterRingRadius(1, true, r), 0, 'v9: outer separator retired (it merged into a dark blob live)');
@@ -520,7 +523,7 @@ test('G6 node dots v9/v10: berries get a vivid pink patch-mass underlay (tonal o
   const on = makeStubCtx();
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
   assert.equal(off.calls.arc, 1, 'plain pass: one berry dot');
-  assert.equal(on.calls.arc, 4, 'tonal arcs: berry mass + fill + ring + pip');
+  assert.equal(on.calls.arc, 3, 'tonal arcs: berry mass + fill + ring (v13: pip retired)');
 });
 
 test('G6 node dots v11: berry cluster centre fill closes the ring hole (tonal only)', () => {
@@ -555,7 +558,7 @@ test('G6 node dots v11: berry cluster centre fill closes the ring hole (tonal on
   const on = makeStubCtx();
   renderMinimap(on, g, emptyState({ nodes, tonal: true }));
   assert.equal(off.calls.arc, 6, 'plain pass: six berry dots, no fills');
-  assert.equal(on.calls.arc, 6 * 4 + 1, 'tonal arcs: per-bush mass/dot/ring/pip + one cluster fill');
+  assert.equal(on.calls.arc, 6 * 3 + 1, 'tonal arcs: per-bush mass/dot/ring (v13: no pip) + one cluster fill');
 });
 
 test('G6 node dots v12: berry cluster fill paints AFTER every forest-mass underlay', () => {
@@ -583,7 +586,7 @@ test('G6 node dots v12: berry cluster fill paints AFTER every forest-mass underl
   assert.ok(lastForest >= 0, 'forest mass painted');
   assert.ok(lastBerryMass > lastForest, 'cluster fill is the last mass fill, after all forest mass');
   // Arc totals unchanged from v11: 6 berries x4 + 1 fill + 1 tree mass arc (its diamond dot/ring use lines, not arcs).
-  assert.equal(ctx.calls.arc, 6 * 4 + 1 + 1, 'v12 changes order only, not arc count');
+  assert.equal(ctx.calls.arc, 6 * 3 + 1 + 1, 'v12 order, v13 arc count (pip retired): per-bush mass/dot/ring + cluster fill + tree mass');
   // Plain pass: no mass, no fill, order trivially dot-only.
   const off = makeStubCtx();
   renderMinimap(off, g, emptyState({ nodes }));

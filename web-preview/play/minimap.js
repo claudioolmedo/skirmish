@@ -270,7 +270,11 @@ export function nodeDotShape(kind, tonal) {
 // The plain (LOW) pass is byte-identical for every kind.
 export const MM_BERRY_RING = 'rgba(255, 238, 246, 0.95)';
 export function nodeRingColor(kind, tonal) {
-  return tonal && kind === 1 ? MM_BERRY_RING : MM_NODE_RING;
+  // v13 (bot-loop #1149): RETIRED for berries — berries take the
+  // dark hairline like every other kind. MM_BERRY_RING stays
+  // exported so the v6 call sites/tests have a stable pin for its
+  // removal. See the v13 note at berryCoreRadius below.
+  return MM_NODE_RING;
 }
 // G6 node-dot v7 (bot-loop #1142): v6's live read was PARTIAL — the
 // new stone square and berry ring exist in the served build, but at
@@ -285,7 +289,9 @@ export function nodeRingColor(kind, tonal) {
 // v4-v6 radii exactly; the plain (LOW) pass is byte-identical.
 export const MM_MIN_NODE_R = 3.0;
 export function nodeRingWidth(kind, tonal) {
-  return tonal && kind === 1 ? 2 : 1;
+  // v13: berries return to 1 px — the 2 px width existed only to
+  // give the retired light halo presence (see v13 note below).
+  return 1;
 }
 // G6 node-dot v8 (bot-loop #1143): v7's live read scored the map
 // 4/10 overall — the 3.0 px floor helped (+1 stone, +1 berries)
@@ -302,8 +308,31 @@ export function nodeRingWidth(kind, tonal) {
 // Tonal pass only, as always; the plain (LOW) pass is unchanged.
 export const MM_MIN_STONE_R = 4.5;
 export const MM_BERRY_CORE = '#fff5f9';
+// G6 node-dot v13 (bot-loop #1149): the canvas-space probe the
+// #1148 queue demanded, run on the REAL starting patch geometry
+// (mapgen place_package: 6 bushes in a spread-1 cluster; Tiny
+// 120x120, cellSize 4, minimap canvas 440x248 -> scale 0.4542,
+// cell = 1.82 px). Measured: bush centres sit 1.82 px apart; the
+// v10 mass discs (r 7.2) plus the v11/v12 cluster fill already
+// cover the patch SOLIDLY in MM_BERRY_MASS — there is no fill
+// hole left to fix. What live reads as a "pale band across the
+// centre" (~9x4-5 px in #1148) is the DOT layer itself: six
+// r 3.0 dots in #ff5c93 whose two near-white channels — the v6
+// light halo ring (2 px, rgba(255,238,246,0.95)) and the v8
+// centre pip (r 1.14, #fff5f9) — overlap at 1.82 px spacing into
+// one continuous pale band, while the patch rim shows only the
+// deep mass colour. v13 retires BOTH near-white channels for
+// berries (the pip here; the halo in nodeRingColor above): the
+// v9 patch mass is what separates berries from enemy red dots
+// now, not the halo, and per-bush separation was superseded by
+// the v9 patch-as-message design — the same reason v9 retired
+// the outer ring. Berry dots keep their vivid #ff5c93 fill and
+// the shared dark hairline. Tonal pass only; plain (LOW) pass
+// byte-identical.
 export function berryCoreRadius(kind, tonal, r) {
-  return tonal && kind === 1 ? r * 0.38 : 0;
+  // v13: RETIRED — always 0 (see note above). Kept as an export
+  // so the v8 call sites/tests have a stable pin for its removal.
+  return 0;
 }
 export function berryOuterRingRadius(kind, tonal, r) {
   // v9 (bot-loop #1144): RETIRED — always 0. Kept as an export so
