@@ -558,6 +558,38 @@ test('G6 node dots v11: berry cluster centre fill closes the ring hole (tonal on
   assert.equal(on.calls.arc, 6 * 4 + 1, 'tonal arcs: per-bush mass/dot/ring/pip + one cluster fill');
 });
 
+test('G6 node dots v12: berry cluster fill paints AFTER every forest-mass underlay', () => {
+  // v11 painted the cluster fill before the node loop, so a tree's
+  // dark forest-mass disc could overpaint the patch centre (live
+  // #1147/#1148: dark residual hole at the centre). Record the
+  // fillStyle of every arc-fill in order and pin the v12 order:
+  // all MM_FOREST_MASS fills precede the LAST MM_BERRY_MASS fill
+  // (the cluster fill), and berry dots paint after it.
+  const g = createMinimap({ worldHalf: H, ...MM });
+  const nodes = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    nodes.push({ x: 10 * Math.cos(a), y: 10 * Math.sin(a), kind: 1, amount: 125 });
+  }
+  // A tree right at the patch centre — the v11 hole suspect.
+  nodes.push({ x: 0, y: 0, kind: 0, amount: 200 });
+  const order = [];
+  const ctx = makeStubCtx();
+  const origFill = ctx.fill;
+  ctx.fill = () => { order.push(ctx.fillStyle); origFill(); };
+  renderMinimap(ctx, g, emptyState({ nodes, tonal: true }));
+  const lastForest = order.lastIndexOf(MM_FOREST_MASS);
+  const lastBerryMass = order.lastIndexOf(MM_BERRY_MASS);
+  assert.ok(lastForest >= 0, 'forest mass painted');
+  assert.ok(lastBerryMass > lastForest, 'cluster fill is the last mass fill, after all forest mass');
+  // Arc totals unchanged from v11: 6 berries x4 + 1 fill + 1 tree mass arc (its diamond dot/ring use lines, not arcs).
+  assert.equal(ctx.calls.arc, 6 * 4 + 1 + 1, 'v12 changes order only, not arc count');
+  // Plain pass: no mass, no fill, order trivially dot-only.
+  const off = makeStubCtx();
+  renderMinimap(off, g, emptyState({ nodes }));
+  assert.equal(off.calls.arc, 7, 'plain pass: six berry dots + one tree dot, no fills');
+});
+
 test('renderMinimap: the INF-01 alert X paints only while its blink is lit', () => {
   const g = createMinimap({ worldHalf: H, ...MM });
   const base = makeStubCtx();
